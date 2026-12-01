@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { ChevronDown, Copy, Pencil, Phone, Search } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
+import { ChatThread } from "@/components/ChatThread";
 import { AppLink } from "@/components/WhatsAppButtons";
 import { copyText } from "@/lib/clipboard";
 import {
@@ -22,11 +23,9 @@ import {
   messageLabel,
   MissingSqlError,
   parsePhoneInput,
-  samePhone,
   setManagerPhone,
   timeAgo,
   type ReplyLead,
-  type ThreadMessage,
 } from "@/lib/replies";
 
 export const Route = createFileRoute("/_authenticated/replies")({
@@ -389,78 +388,14 @@ function ReplyCard({
         </button>
       </div>
 
-      {open ? <Thread lead={l} /> : null}
+      {open ? (
+        <ChatThread
+          queryKey={["thread", l.id]}
+          load={() => fetchThread(l.id)}
+          lead={l}
+          empty="مفيش رسايل متسجلة للعيادة دي لسه. البوت بيسجّل من أول ما اتحدّث، وأول ما حد يكتب في المحادثة بيطلب الرسايل القديمة من الموبايل."
+        />
+      ) : null}
     </article>
-  );
-}
-
-const AUTHOR_LABEL: Record<string, string> = { bot: "البوت", me: "إنت", clinic: "العيادة" };
-
-function Thread({ lead }: { lead: ReplyLead }) {
-  const thread = useQuery({
-    queryKey: ["thread", lead.id],
-    queryFn: () => fetchThread(lead.id),
-    refetchInterval: 30_000,
-  });
-  const box = useRef<HTMLDivElement>(null);
-  const count = thread.data?.length ?? 0;
-  useEffect(() => {
-    // Open at the latest message, like WhatsApp
-    if (box.current) box.current.scrollTop = box.current.scrollHeight;
-  }, [count]);
-
-  if (thread.isLoading) return <p className="text-xs text-muted-foreground">بنحمّل المحادثة…</p>;
-  if (thread.error) return <p className="text-xs text-accent">تعذّر تحميل المحادثة.</p>;
-  if (!count)
-    return (
-      <p className="text-xs text-muted-foreground">
-        مفيش رسايل متسجلة للعيادة دي لسه. البوت بيسجّل من أول ما اتحدّث، وأول ما حد يكتب في المحادثة
-        بيطلب الرسايل القديمة من الموبايل.
-      </p>
-    );
-
-  const who = (m: ThreadMessage) => {
-    if (m.author !== "clinic") return AUTHOR_LABEL[m.author] ?? m.author;
-    return samePhone(m.chat_phone, lead.manager_phone) && !samePhone(m.chat_phone, lead.phone)
-      ? "الإدارة"
-      : "العيادة";
-  };
-
-  return (
-    <div
-      ref={box}
-      data-testid="thread"
-      className="flex max-h-[28rem] flex-col gap-2 overflow-y-auto rounded-xl bg-background/60 p-3 ring-1 ring-border"
-    >
-      {(thread.data ?? []).map((m) => {
-        const theirs = m.author === "clinic";
-        const toManager =
-          !theirs &&
-          samePhone(m.chat_phone, lead.manager_phone) &&
-          !samePhone(m.chat_phone, lead.phone);
-        return (
-          <div
-            key={m.id}
-            className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm leading-relaxed ${
-              theirs
-                ? `self-start bg-card ring-1 ring-border ${m.auto ? "opacity-70" : ""}`
-                : m.author === "bot"
-                  ? "self-end bg-primary/10"
-                  : "self-end bg-success text-success-foreground"
-            }`}
-          >
-            <div className="mb-0.5 flex flex-wrap items-center gap-x-2 text-[10px] opacity-75">
-              <span className="font-semibold">
-                {who(m)}
-                {toManager ? " ← الإدارة" : ""}
-              </span>
-              {m.auto ? <span className="rounded bg-muted px-1">رد آلي</span> : null}
-              <span title={fullTime(m.sent_at)}>{fullTime(m.sent_at)}</span>
-            </div>
-            <p className="break-words whitespace-pre-line">{messageLabel(m.kind, m.body)}</p>
-          </div>
-        );
-      })}
-    </div>
   );
 }

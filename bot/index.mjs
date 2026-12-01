@@ -445,9 +445,59 @@ async function captureManagerPhone(lead, info, onlyIfEmpty = false) {
     .update({ manager_phone: phone, manager_phone_at: new Date().toISOString() })
     .eq("id", lead.id);
   if (onlyIfEmpty) q = q.is("manager_phone", null);
-  const { error } = await q;
+  const { data, error } = await q.select("id");
   if (error) return recordFailed(error);
-  log(`📇 ${who(lead)} بعتت رقم الإدارة ${phone} — اتسجّل في صفحة «الردود»`);
+  if (!data?.length) return; // it already had one: an old message never replaces it
+  log(`📇 ${who(lead)} بعتت رقم الإدارة ${phone} — اتسجّل في صفحتي «الردود» و«أرقام الإدارة»`);
+  // Its chat with that number may have come earlier in the phone's history
+  await releaseHeldChat({ ...lead, manager_phone: phone }, phone);
+}
+
+/**
+ * During a history sync, the messages of chats that belong to no client are kept in MEMORY for
+ * half an hour, never in the database: a management number found later in the same sync (or
+ * live) takes its old chat from here. Whatever is left is forgotten.
+ */
+const heldChats = new Map(); // "+digits" → [{ m, pnJid }]
+let heldCount = 0;
+let heldTimer = null;
+function holdChat(pnJid, m) {
+  if (heldCount >= 50_000) return;
+  const phone = chatPhone(pnJid);
+  const list = heldChats.get(phone) ?? [];
+  list.push({ m, pnJid });
+  heldChats.set(phone, list);
+  heldCount++;
+  clearTimeout(heldTimer);
+  heldTimer = setTimeout(() => {
+    heldChats.clear();
+    heldCount = 0;
+  }, 30 * 60_000);
+}
+
+/** Saves the held chat of a number that just became a clinic's management number. */
+async function releaseHeldChat(lead, phone) {
+  const key = `+${String(phone).replace(/\D/g, "")}`;
+  const list = heldChats.get(key);
+  if (!list) return;
+  heldChats.delete(key);
+  heldCount -= list.length;
+  let saved = 0;
+  for (const { m, pnJid } of list) {
+    const row = historyRow(m)?.row;
+    if (row && (await saveMessage(lead, pnJid, row))) saved++;
+  }
+  if (saved) log(`📜 اتحفظ ${saved} رسالة قديمة مع رقم الإدارة ${key} (${who(lead)})`);
+}
+
+/** An old message from the phone as a row of the record (null when it is no message). */
+function historyRow(m) {
+  const info = messageInfo(normalizeMessageContent(m.message));
+  if (!info) return null;
+  const fromMe = !!m.key.fromMe;
+  const auto = !fromMe && isAutoReply(info.body, null);
+  const author = fromMe ? (botAuthored(info.body, BOT_TEXTS) ? "bot" : "me") : "clinic";
+  return { info, fromMe, auto, row: { wa_id: m.key.id, author, kind: info.kind, body: info.body, auto, sent_at: sentAtOf(m) } };
 }
 
 // The bot's own texts, to tell its old messages from yours in the phone's history
@@ -490,27 +540,28 @@ function askOlderMessages(lead, m) {
 
 /** Old messages from the phone: those of clients' chats are kept, with any management number in them. */
 async function saveHistory(messages) {
-  const chats = new Map(); // chat id → { lead, pnJid, own } | null
+  const chats = new Map(); // chat id → { lead, pnJid, own } (lead null: no client's chat)
   const latestNumber = new Map(); // lead id → its newest old message with a number
   let saved = 0;
   for (const m of messages) {
     const jid = m.key?.remoteJid;
     if (!jid || !m.key.id || !(jid.endsWith("@s.whatsapp.net") || isLidUser(jid))) continue;
-    const info = messageInfo(normalizeMessageContent(m.message));
-    if (!info) continue;
+    const parsed = historyRow(m);
+    if (!parsed) continue;
+    const { info, fromMe, auto, row } = parsed;
     if (!chats.has(jid)) {
       const pnJid = await phoneJidOf(m, jid).catch(() => null);
       const own = pnJid ? await leadForPhone(pnJid).catch(() => null) : null;
       const lead = own ?? (pnJid ? await leadForManager(pnJid) : null);
-      chats.set(jid, lead ? { lead, pnJid, own: !!own } : null);
+      chats.set(jid, { lead, pnJid, own: !!own });
     }
     const chat = chats.get(jid);
-    if (!chat) continue;
-    const fromMe = !!m.key.fromMe;
-    const auto = !fromMe && isAutoReply(info.body, null);
-    const at = sentAtOf(m);
-    const author = fromMe ? (botAuthored(info.body, BOT_TEXTS) ? "bot" : "me") : "clinic";
-    const row = { wa_id: m.key.id, author, kind: info.kind, body: info.body, auto, sent_at: at };
+    if (!chat.lead) {
+      // maybe a management number that a clinic's chat later in the history gives
+      if (chat.pnJid) holdChat(chat.pnJid, m);
+      continue;
+    }
+    const at = row.sent_at;
     if (await saveMessage(chat.lead, chat.pnJid, row)) saved++;
     const asked = (chat.lead.step ?? 0) >= 1;
     if (!fromMe && !auto && chat.own && asked && managerPhoneIn(info, ownNumbers(chat.lead))) {
