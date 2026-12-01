@@ -104,14 +104,55 @@ for (const event of ["unhandledRejection", "uncaughtException"]) {
 const db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { persistSession: false, autoRefreshToken: true },
 });
-{
-  const { error } = await db.auth.signInWithPassword({ email: BOT_EMAIL, password: BOT_PASSWORD });
+const userId = await (async () => {
+  const { data, error } = await db.auth.signInWithPassword({ email: BOT_EMAIL, password: BOT_PASSWORD });
   if (error) {
     console.error("تعذّر تسجيل الدخول للموقع بالإيميل والباسورد اللي في bot/.env:", error.message);
     process.exit(1);
   }
   log("✓ اتسجّل الدخول للموقع");
+  return data.user.id;
+})();
+
+/* ---------- the bot's status on the site (table bot_status, page «ربط واتساب») ---------- */
+
+// What the site shows: running or not (seen_at, every minute), linked or not, the QR code to
+// scan, what the bot is doing now and its last error. Written in order, one at a time.
+const status = {
+  state: "starting",
+  qr_image: null,
+  phone: null,
+  sender_ok: null,
+  note: null,
+  last_error: null,
+  last_error_at: null,
+  greeted_today: 0,
+  started_at: new Date().toISOString(),
+};
+let statusWrite = Promise.resolve();
+let statusWarned = false;
+function report(patch = {}) {
+  Object.assign(status, patch);
+  const row = { user_id: userId, session, ...status, seen_at: new Date().toISOString() };
+  statusWrite = statusWrite
+    .then(async () => {
+      const { error } = await db.from("bot_status").upsert(row, { onConflict: "user_id,session" });
+      if (error && !statusWarned) {
+        log(
+          `⚠️ حالة البوت مش بتوصل للموقع (${error.message}) — شغّل كود drizzle/migrations/0012_bot_status.sql في Supabase (SQL Editor)`,
+        );
+      }
+      statusWarned = !!error;
+    })
+    .catch(() => {});
+  return statusWrite;
 }
+/** The error the site shows under «آخر خطأ». */
+const reportError = (e) =>
+  report({ last_error: String(e?.message ?? e).slice(0, 300), last_error_at: new Date().toISOString() });
+// The heartbeat: the site says «البوت واقف» when this stops
+setInterval(() => report(), 60_000);
+report();
 
 /** The sending number in the site's «أرقام الإرسال» that this WhatsApp account is. */
 async function findSender(ownJid) {
@@ -239,14 +280,15 @@ async function connect() {
   sock.ev.on("connection.update", async ({ connection, lastDisconnect, qr }) => {
     if (qr) {
       pendingQr = qr;
+      report({ state: "qr", qr_image: await QRCode.toDataURL(qr, { width: 360, margin: 2 }), phone: null, sender_ok: null, note: null });
       qrTerminal.generate(qr, { small: true });
       if (process.platform === "win32") {
         await QRCode.toFile(qrFile, qr, { width: 360 });
         exec(`start "" "${qrFile}"`);
       }
       log(
-        "امسح الكود من واتساب: الإعدادات ← الأجهزة المرتبطة ← ربط جهاز." +
-          (PUBLIC_URL ? ` الكود كمان في ${PUBLIC_URL}/qr` : ""),
+        "امسح الكود من واتساب: الإعدادات ← الأجهزة المرتبطة ← ربط جهاز. الكود ظاهر في صفحة «ربط واتساب» على الموقع" +
+          (PUBLIC_URL ? ` وفي ${PUBLIC_URL}/qr` : ""),
       );
     }
     if (connection === "open") {
@@ -258,14 +300,22 @@ async function connect() {
       log(`✓ واتساب متصل (${ownJid.split("@")[0]})`);
       if (!sender) log("⚠️ الرقم ده مش متسجل في «أرقام الإرسال» على الموقع — هرد على العيادات بس، ومش هبعت تحيات.");
       else log(`رقم الإرسال: ${sender.label || sender.phone} · الحد اليومي ${sender.daily_limit}`);
+      report({ state: "connected", qr_image: null, phone: ownJid.split("@")[0], sender_ok: !!sender?.active });
     }
     if (connection === "close") {
       connected = false;
       const code = lastDisconnect?.error?.output?.statusCode;
       if (code === DisconnectReason.loggedOut) {
+        // The phone (or WhatsApp) removed this linked device: forget the session and show a
+        // new QR code on the site straight away, instead of exiting and waiting for the host
         await auth.clear().catch((e) => log("تعذّر مسح الجلسة:", e.message));
-        log("اتعمل تسجيل خروج للجهاز من الموبايل. البوت هيبدأ من جديد ويطلب كود QR.");
-        process.exit(1);
+        auth = null;
+        sender = null;
+        log("⚠️ واتساب طلّع البوت من الأجهزة المرتبطة — افتح صفحة «ربط واتساب» على الموقع وامسح الكود الجديد.");
+        report({ state: "connecting", qr_image: null, phone: null, sender_ok: null, note: "واتساب طلّع البوت من الأجهزة المرتبطة — بيجهّز كود جديد" });
+        reportError("واتساب طلّع البوت من الأجهزة المرتبطة (logged out)");
+        setTimeout(() => connect().catch((e) => log("تعذّر الاتصال:", e.message)), 3000);
+        return;
       }
       // Another copy of the bot opened the same number (e.g. the laptop and the server at
       // once). Back off so the two don't keep kicking each other out.
@@ -276,6 +326,10 @@ async function connect() {
           ? "⚠️ نسخة تانية من البوت فتحت نفس الرقم — هستنى 10 دقايق. شغّل البوت في مكان واحد بس."
           : "الاتصال وقع، بيرجع يتصل…",
       );
+      report({
+        state: "connecting",
+        note: replaced ? "نسخة تانية من البوت فتحت نفس الرقم — بيستنى 10 دقايق. شغّل البوت في مكان واحد بس" : "الاتصال بواتساب وقع — بيرجع يتصل",
+      });
       setTimeout(() => connect().catch((e) => log("تعذّر الاتصال:", e.message)), wait);
     }
   });
@@ -401,11 +455,15 @@ const BOT_TEXTS = [GREETING, ...SCRIPT, FOLLOW_UP];
 
 /**
  * The first time a clinic's chat moves in this run, its older messages (from before the record
- * existed) are asked from the phone: up to 50, one chat every 10 seconds. They come back as
+ * existed) are asked from the phone: up to 50, one chat a minute, 30 a day. They come back as
  * «messaging-history.set» (saveHistory).
  */
 const askedHistory = new Set();
 let historyQueue = Promise.resolve();
+// At most one request a minute and 30 a day, like a person scrolling up in WhatsApp Web
+const HISTORY_ASKS_PER_DAY = 30;
+const historyAsks = [];
+const historyAsksToday = () => historyAsks.filter((t) => Date.now() - t < 86400_000).length;
 function askOlderMessages(lead, m) {
   const chat = m.key?.remoteJid;
   if (!chat || askedHistory.has(chat) || askedHistory.size >= 2000) return;
@@ -419,9 +477,11 @@ function askOlderMessages(lead, m) {
         .lt("sent_at", sentAtOf(m));
       // no table yet (the count comes back empty), or the older messages are already kept
       if (error || count === null || count > 0) return;
+      if (historyAsksToday() >= HISTORY_ASKS_PER_DAY) return;
+      historyAsks.push(Date.now());
       await sock.fetchMessageHistory(50, m.key, seconds(m.messageTimestamp) * 1000);
       log(`📜 طلبت المحادثة القديمة مع ${who(lead)} من الموبايل`);
-      await sleep(10_000);
+      await sleep(60_000);
     } catch (e) {
       log("تعذّر طلب المحادثة القديمة:", e.message);
     }
@@ -584,6 +644,7 @@ async function replyLoop() {
       if (connected) for (const lead of await dueReplies()) await sendNextStep(lead);
     } catch (e) {
       log("خطأ وأنا برد:", e.message);
+      reportError(`مقدرتش أرد على عيادة: ${e.message}`);
     }
     await sleep(20_000);
   }
@@ -607,14 +668,45 @@ async function greetLoop() {
   let lastNote = "";
   let lastFollowUp = null;
   let lastSent = null; // greeting or follow-up: the next one waits the gap after it
+  let failures = 0; // errors in a row
+  const failedSends = new Map(); // lead id → failed greetings today
+  let failedDay = toISODate(new Date());
+  const note = (text) => {
+    if (text === lastNote) return;
+    log((lastNote = text));
+    report({ note: text });
+  };
   for (;;) {
+    let sending = null; // the clinic being greeted, if the error comes from sending to it
     try {
-      if (!connected || !sender || !sender.active) {
+      if (!connected || !sock?.user?.id) {
         await sleep(30_000);
         continue;
       }
+      // Read again every time: switching the number off/on or changing its limit on the site
+      // works without restarting the bot
+      sender = await findSender(jidNormalizedUser(sock.user.id));
+      report({ sender_ok: !!sender?.active });
+      if (!sender || !sender.active) {
+        note(
+          sender
+            ? "⏸️ رقم الإرسال ده متوقف في «أرقام الإرسال» على الموقع — مفيش تحيات لحد ما تشغّله"
+            : "⚠️ الرقم ده مش متسجل في «أرقام الإرسال» على الموقع — البوت بيرد على العيادات بس ومش بيبعت تحيات",
+        );
+        await sleep(60_000);
+        continue;
+      }
       const now = new Date();
-      const plan = planNextGreeting(now, SCHEDULE, await todaysAssignments(sender.id), gap, lastFollowUp);
+      if (toISODate(now) !== failedDay) {
+        failedSends.clear();
+        failedDay = toISODate(now);
+      }
+      const assignments = await todaysAssignments(sender.id);
+      const greetedToday = assignments.filter((a) => a.leads?.greeted_at && toISODate(new Date(a.leads.greeted_at)) === toISODate(now)).length;
+      if (greetedToday !== status.greeted_today) report({ greeted_today: greetedToday });
+      // A clinic whose greeting failed twice today is left for tomorrow, so it can't hold up the rest
+      const usable = assignments.filter((a) => (failedSends.get(a.leads?.id) ?? 0) < 2);
+      const plan = planNextGreeting(now, SCHEDULE, usable, gap, lastFollowUp);
       const followUpTime =
         (plan.reason === "window-full" || plan.reason === "none-left") &&
         withinHours(now, FOLLOW_UP_HOURS.from, FOLLOW_UP_HOURS.to) &&
@@ -633,8 +725,7 @@ async function greetLoop() {
         continue;
       }
       if (!plan.send) {
-        const note = `⏳ ${WAIT_REASON[plan.reason]} — التحية الجاية بعد ${clock(plan.waitUntil)}`;
-        if (note !== lastNote) log((lastNote = note));
+        note(`⏳ ${WAIT_REASON[plan.reason]} — التحية الجاية بعد ${clock(plan.waitUntil)}`);
         // Re-check at least every 10 minutes (new clinics, reconnects, settings)
         await sleep(Math.min(Math.max(plan.waitUntil - Date.now(), 1000), 10 * 60_000));
         continue;
@@ -646,16 +737,28 @@ async function greetLoop() {
         log(`✗ ${lead.name || lead.phone} مالوش واتساب — اتعلّم «بدون واتساب»`);
         continue;
       }
+      sending = lead;
       await typeAndSend(check.jid || phoneToJid(lead.phone), GREETING, lead);
+      sending = null;
+      failures = 0;
       const sentAt = new Date().toISOString();
       await db.from("leads").update({ greeted_at: sentAt, last_out_at: sentAt }).eq("id", lead.id);
       log(`✓ التحية اتبعتت لـ ${lead.name || lead.phone}`);
+      report({ greeted_today: greetedToday + 1, note: `✓ آخر تحية اتبعتت لـ ${lead.name || lead.phone}` });
       lastSent = new Date();
       gap = randomBetween(GAP_MIN, GAP_MAX);
       lastNote = "";
     } catch (e) {
-      log("خطأ:", e.message);
-      await sleep(60_000);
+      failures++;
+      log(sending ? `✗ التحية ما اتبعتتش لـ ${who(sending)}:` : "خطأ:", e.message);
+      reportError(sending ? `التحية ما اتبعتتش لـ ${who(sending)}: ${e.message}` : e);
+      if (sending) failedSends.set(sending.id, (failedSends.get(sending.id) ?? 0) + 1);
+      // Three errors in a row (WhatsApp refusing new chats, the network…): wait half an hour
+      // instead of trying again every minute
+      if (failures >= 3) {
+        note(`⚠️ ${failures} أخطاء ورا بعض — البوت هيستنى نص ساعة ويحاول تاني (آخر خطأ: ${e.message})`);
+        await sleep(30 * 60_000);
+      } else await sleep(60_000);
     }
   }
 }
@@ -713,6 +816,7 @@ if (process.env.PORT) {
 
 async function stop(signal) {
   log(`البوت وقف (${signal}).`);
+  await report({ state: "stopped", qr_image: null, note: `البوت اتقفل (${signal})` });
   await auth?.flush().catch(() => {});
   sock?.end(undefined);
   process.exit(0);

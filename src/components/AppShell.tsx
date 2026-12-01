@@ -8,8 +8,35 @@ import {
   Smartphone,
   Users,
 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { botHealth, fetchBotStatus, HEALTH_BADGE } from "@/lib/bot-status";
 import { formatArabicDate } from "@/lib/leads";
+
+/**
+ * Whether the bot is running and linked, on every page: «البوت شغال», «اربط واتساب» or «البوت
+ * واقف», linking to the «ربط واتساب» page. Hidden until the bot_status SQL ran.
+ */
+function BotBadge() {
+  const status = useQuery({
+    queryKey: ["bot-status"],
+    queryFn: fetchBotStatus,
+    refetchInterval: 60_000,
+    retry: false,
+  });
+  if (status.isLoading || status.error) return null;
+  const { text, tone } = HEALTH_BADGE[botHealth(status.data)];
+  return (
+    <Link
+      to="/whatsapp"
+      data-testid="bot-badge"
+      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-medium ${tone}`}
+    >
+      <span aria-hidden className="size-1.5 rounded-full bg-current" />
+      {text}
+    </Link>
+  );
+}
 
 const tabs = [
   { to: "/today", label: "لوحة اليوم", short: "اليوم", Icon: CalendarCheck },
@@ -54,6 +81,7 @@ export function AppShell({ children, badge }: { children: ReactNode; badge?: str
             <span className="glass hidden rounded-full px-3 py-1.5 sm:inline">
               اليوم — {formatArabicDate()}
             </span>
+            <BotBadge />
             {badge ? (
               <span className="rounded-full bg-primary/10 px-3 py-1.5 tabular-nums text-primary">
                 {badge}

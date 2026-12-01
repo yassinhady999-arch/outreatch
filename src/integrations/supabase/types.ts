@@ -62,6 +62,51 @@ export type Database = {
           },
         ]
       }
+      bot_status: {
+        Row: {
+          greeted_today: number
+          last_error: string | null
+          last_error_at: string | null
+          note: string | null
+          phone: string | null
+          qr_image: string | null
+          seen_at: string
+          sender_ok: boolean | null
+          session: string
+          started_at: string | null
+          state: string
+          user_id: string
+        }
+        Insert: {
+          greeted_today?: number
+          last_error?: string | null
+          last_error_at?: string | null
+          note?: string | null
+          phone?: string | null
+          qr_image?: string | null
+          seen_at?: string
+          sender_ok?: boolean | null
+          session?: string
+          started_at?: string | null
+          state?: string
+          user_id?: string
+        }
+        Update: {
+          greeted_today?: number
+          last_error?: string | null
+          last_error_at?: string | null
+          note?: string | null
+          phone?: string | null
+          qr_image?: string | null
+          seen_at?: string
+          sender_ok?: boolean | null
+          session?: string
+          started_at?: string | null
+          state?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       categories: {
         Row: {
           active: boolean
