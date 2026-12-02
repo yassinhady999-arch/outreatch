@@ -300,7 +300,7 @@ async function connect() {
       log(`✓ واتساب متصل (${ownJid.split("@")[0]})`);
       if (!sender) log("⚠️ الرقم ده مش متسجل في «أرقام الإرسال» على الموقع — هرد على العيادات بس، ومش هبعت تحيات.");
       else log(`رقم الإرسال: ${sender.label || sender.phone} · الحد اليومي ${sender.daily_limit}`);
-      report({ state: "connected", qr_image: null, phone: ownJid.split("@")[0], sender_ok: !!sender?.active });
+      report({ state: "connected", qr_image: null, phone: ownJid.split("@")[0], sender_ok: !!sender?.active, note: "✓ واتساب متصل" });
     }
     if (connection === "close") {
       connected = false;
@@ -723,9 +723,9 @@ async function greetLoop() {
   const failedSends = new Map(); // lead id → failed greetings today
   let failedDay = toISODate(new Date());
   const note = (text) => {
-    if (text === lastNote) return;
-    log((lastNote = text));
-    report({ note: text });
+    if (text !== lastNote) log((lastNote = text));
+    // after a reconnect the page shows «متصل» until the loop says what it waits for again
+    if (text !== status.note) report({ note: text });
   };
   for (;;) {
     let sending = null; // the clinic being greeted, if the error comes from sending to it
