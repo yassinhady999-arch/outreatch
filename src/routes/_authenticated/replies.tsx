@@ -1,12 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
-import { ChevronDown, Copy, Pencil, Phone, Search } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
 import { ChatThread } from "@/components/ChatThread";
-import { AppLink } from "@/components/WhatsAppButtons";
-import { copyText } from "@/lib/clipboard";
+import {
+  ChatTabs,
+  InboxLayout,
+  InboxRow,
+  ListHeader,
+  NoConversation,
+  NumberActions,
+  plainPill,
+} from "@/components/Inbox";
 import {
   STATUS_LABEL,
   STATUS_ORDER,
@@ -16,13 +23,14 @@ import {
   type LeadStatus,
 } from "@/lib/leads";
 import {
+  fetchChat,
   fetchReplyLeads,
   fetchThread,
-  fullTime,
   lastActivity,
   messageLabel,
   MissingSqlError,
   parsePhoneInput,
+  samePhone,
   setManagerPhone,
   timeAgo,
   type ReplyLead,
@@ -53,9 +61,15 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: "all", label: "كل اللي ردّوا" },
 ];
 
-/** The clinic wrote last (an auto-reply doesn't count) and is still open. */
+/**
+ * The clinic wrote last (an auto-reply doesn't count) and is still open. Not a clinic that gave its
+ * management number: the talk carries on with the management («أرقام الإدارة»).
+ */
 const isWaiting = (l: ReplyLead) =>
-  l.last_msg_author === "clinic" && l.status !== "not_interested" && l.status !== "closed";
+  l.last_msg_author === "clinic" &&
+  !l.manager_phone &&
+  l.status !== "not_interested" &&
+  l.status !== "closed";
 
 const matches: Record<Filter, (l: ReplyLead) => boolean> = {
   follow_up: (l) => l.status === "follow_up",
@@ -63,13 +77,6 @@ const matches: Record<Filter, (l: ReplyLead) => boolean> = {
   manager: (l) => !!l.manager_phone,
   all: () => true,
 };
-
-// No display class on the green links: AppLink renders one link for phones and one for computers
-// and hides one of them with `hidden` / `pointer-coarse:hidden`, which a display class would undo
-const pill =
-  "rounded-md px-2.5 py-1.5 text-xs font-medium ring-1 transition-colors sm:px-2 sm:py-1 sm:text-[11px]";
-const green = `${pill} bg-success text-success-foreground ring-success-foreground/30 hover:ring-success-foreground/60`;
-const plainPill = `${pill} inline-flex items-center gap-1 bg-muted text-foreground ring-border hover:bg-muted/70`;
 
 function RepliesPage() {
   const qc = useQueryClient();
@@ -82,6 +89,7 @@ function RepliesPage() {
   });
   const [filter, setFilter] = useState<Filter>("follow_up");
   const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<string | null>(null);
 
   const all = useMemo(() => leads.data ?? [], [leads.data]);
   const counts = useMemo(
@@ -107,6 +115,16 @@ function RepliesPage() {
     );
   }, [all, filter, query]);
 
+  // On a computer the first conversation opens by itself; on a phone the list comes first
+  useEffect(() => {
+    if (selected || !rows.length) return;
+    if (typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches) {
+      setSelected(rows[0]!.id);
+    }
+  }, [rows, selected]);
+
+  const open = all.find((l) => l.id === selected) ?? null;
+
   const changeStatus = useMutation({
     mutationFn: ({ id, status }: { id: string; status: LeadStatus }) => setLeadStatus(id, status),
     onSuccess: () => {
@@ -121,6 +139,7 @@ function RepliesPage() {
     mutationFn: ({ id, phone }: { id: string; phone: string | null }) => setManagerPhone(id, phone),
     onSuccess: (_, v) => {
       qc.invalidateQueries({ queryKey: ["reply-leads"] });
+      qc.invalidateQueries({ queryKey: ["manager-leads"] });
       toast.success(v.phone ? "اتحفظ رقم الإدارة" : "اتشال رقم الإدارة");
     },
     onError: () => toast.error("تعذّر حفظ الرقم"),
@@ -144,8 +163,7 @@ function RepliesPage() {
       <div className="rise mt-6">
         <h1 className="text-xl font-semibold">الردود</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          كل عيادة ردّت، وآخر رسالة منها، ورقم الإدارة لو بعتته. البوت بيسجّل المحادثة كاملة:
-          رسايله، ورسايلك إنت، وردود العيادة.
+          العيادات اللي ردّت عليك. اختار عيادة من القايمة عشان تشوف محادثتها كاملة.
         </p>
       </div>
 
@@ -157,81 +175,90 @@ function RepliesPage() {
             <span dir="ltr" className="num font-medium text-foreground">
               drizzle/migrations/0011_conversations.sql
             </span>{" "}
-            ودوس Run مرة واحدة. بعدها ارفع ملفات البوت الجديدة، والمحادثات هتبدأ تتسجّل.
+            ودوس Run مرة واحدة.
           </p>
         </div>
       ) : (
-        <>
-          <div className="rise mt-4 flex flex-wrap items-center gap-2">
-            <div className="glass inline-flex flex-wrap gap-1 rounded-xl p-1">
-              {FILTERS.map((f) => (
-                <button
-                  key={f.value}
-                  type="button"
-                  onClick={() => setFilter(f.value)}
-                  aria-pressed={filter === f.value}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors sm:text-sm ${
-                    filter === f.value
-                      ? "bg-primary text-primary-foreground"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {f.label}{" "}
-                  <span className="num tabular-nums opacity-80">{counts[f.value] ?? 0}</span>
-                </button>
-              ))}
-            </div>
-            <label className="relative min-w-[200px] flex-1">
-              <span className="sr-only">بحث</span>
-              <Search
-                className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground"
-                aria-hidden
-              />
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
+        <InboxLayout
+          open={!!open}
+          onBack={() => setSelected(null)}
+          list={
+            <>
+              <ListHeader
+                filters={FILTERS}
+                value={filter}
+                counts={counts}
+                onChange={setFilter}
+                query={query}
+                onQuery={setQuery}
                 placeholder="دوّر بالاسم أو الرقم أو المدينة"
-                className="w-full rounded-lg bg-input py-2 pr-9 pl-3 text-sm outline-none ring-1 ring-border focus:ring-ring"
               />
-            </label>
-          </div>
-
-          {leads.isLoading ? (
-            <div className="glass mt-4 rounded-2xl p-8 text-center text-sm text-muted-foreground">
-              بنحمّل الردود…
-            </div>
-          ) : leads.error ? (
-            <div className="glass mt-4 rounded-2xl p-8 text-center text-sm text-accent">
-              تعذّر تحميل الردود. جرّب تاني بعد شوية.
-            </div>
-          ) : rows.length === 0 ? (
-            <div className="glass mt-4 rounded-2xl p-8 text-center text-sm text-muted-foreground">
-              {query
-                ? "مفيش نتايج للبحث ده."
-                : filter === "waiting"
-                  ? "مفيش عيادة مستنية ردك دلوقتي."
-                  : "مفيش عيادات هنا لسه."}
-            </div>
-          ) : (
-            <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
-              {rows.map((l) => (
-                <ReplyCard
-                  key={l.id}
-                  lead={l}
-                  onStatus={(status) => changeStatus.mutate({ id: l.id, status })}
-                  onEditManager={() => editManager(l)}
-                />
-              ))}
-            </div>
-          )}
-        </>
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                {leads.isLoading ? (
+                  <p className="p-6 text-center text-sm text-muted-foreground">بنحمّل الردود…</p>
+                ) : leads.error ? (
+                  <p className="p-6 text-center text-sm text-accent">
+                    تعذّر تحميل الردود. جرّب تاني بعد شوية.
+                  </p>
+                ) : rows.length === 0 ? (
+                  <p className="p-6 text-center text-sm text-muted-foreground">
+                    {query
+                      ? "مفيش نتايج للبحث ده."
+                      : filter === "waiting"
+                        ? "مفيش عيادة مستنية ردك دلوقتي."
+                        : "مفيش عيادات هنا لسه."}
+                  </p>
+                ) : (
+                  rows.map((l) => (
+                    <InboxRow
+                      key={l.id}
+                      active={l.id === selected}
+                      onSelect={() => setSelected(l.id)}
+                      title={l.name || l.phone}
+                      time={lastActivity(l) ? timeAgo(l.last_in_at ?? lastActivity(l)) : ""}
+                      snippet={
+                        l.last_in_at
+                          ? messageLabel(l.last_in_kind, l.last_in_text)
+                          : "ردّت قبل ما البوت يسجّل المحادثات"
+                      }
+                      badge={
+                        isWaiting(l) ? (
+                          <span className="shrink-0 rounded-full bg-warning px-2 py-0.5 text-[10px] font-medium text-warning-foreground">
+                            مستنية ردك
+                          </span>
+                        ) : null
+                      }
+                      sub={
+                        <>
+                          {l.city ? `${l.city} · ` : ""}
+                          {l.manager_phone ? "معاها رقم إدارة" : STATUS_LABEL[l.status]}
+                        </>
+                      }
+                    />
+                  ))
+                )}
+              </div>
+            </>
+          }
+          conversation={
+            open ? (
+              <ClinicConversation
+                key={open.id}
+                lead={open}
+                onStatus={(status) => changeStatus.mutate({ id: open.id, status })}
+                onEditManager={() => editManager(open)}
+              />
+            ) : (
+              <NoConversation text="اختار عيادة من القايمة عشان تشوف المحادثة." />
+            )
+          }
+        />
       )}
     </AppShell>
   );
 }
 
-function ReplyCard({
+function ClinicConversation({
   lead: l,
   onStatus,
   onEditManager,
@@ -240,162 +267,84 @@ function ReplyCard({
   onStatus: (status: LeadStatus) => void;
   onEditManager: () => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const clinic = whatsappNumber(l.phone);
-  const manager = l.manager_phone ? whatsappNumber(l.manager_phone) : null;
-  const last = l.last_in_at ? messageLabel(l.last_in_kind, l.last_in_text) : null;
-
-  const copy = async (text: string) => {
-    if (await copyText(text)) toast.success("اتنسخ الرقم");
-    else toast.error("تعذّر النسخ");
-  };
-
+  const [tab, setTab] = useState<"clinic" | "manager">("clinic");
+  const chatPhone = tab === "manager" && l.manager_phone ? l.manager_phone : l.phone;
   return (
-    <article
-      data-testid="reply-card"
-      className="rise glass flex min-w-0 flex-col gap-3 rounded-2xl p-4"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="truncate text-[15px] font-semibold">{l.name || l.phone}</div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-            {l.city ? <span>{l.city}</span> : null}
-            <span className="num" dir="ltr">
-              {l.phone}
-            </span>
-            {isWaiting(l) ? (
-              <span className="rounded-md bg-warning px-2 py-0.5 text-[11px] font-medium text-warning-foreground">
-                مستنية ردك
+    <>
+      <header className="space-y-2.5 border-b border-border p-4">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="truncate text-base font-semibold">{l.name || l.phone}</div>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+              {l.city ? <span>{l.city}</span> : null}
+              <span className="num" dir="ltr">
+                {l.phone}
               </span>
-            ) : null}
+              {isWaiting(l) ? (
+                <span className="rounded-full bg-warning px-2 py-0.5 text-[11px] font-medium text-warning-foreground">
+                  مستنية ردك
+                </span>
+              ) : null}
+            </div>
           </div>
-        </div>
-        <select
-          value={l.status}
-          onChange={(e) => onStatus(e.target.value as LeadStatus)}
-          aria-label="حالة العيادة"
-          className={`rounded-lg px-2.5 py-1.5 text-xs font-medium outline-none ring-1 ring-border focus:ring-2 focus:ring-ring ${STATUS_TONE[l.status]}`}
-        >
-          {STATUS_ORDER.map((s) => (
-            <option key={s} value={s}>
-              {STATUS_LABEL[s]}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="rounded-xl bg-muted/50 p-3 ring-1 ring-border">
-        <div className="mb-1 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-          <span>آخر رسالة منها</span>
-          {lastActivity(l) ? (
-            <span title={fullTime(lastActivity(l))}>
-              {timeAgo(l.last_in_at ?? lastActivity(l))}
-            </span>
-          ) : null}
-        </div>
-        {last ? (
-          <p className="line-clamp-4 text-sm leading-relaxed whitespace-pre-line">{last}</p>
-        ) : (
-          <p className="text-xs text-muted-foreground">
-            ردّت قبل ما البوت يبدأ يسجّل المحادثات — هتظهر هنا أول ما تكتب تاني.
-          </p>
-        )}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-        <span className="text-xs font-medium text-muted-foreground">رقم الإدارة</span>
-        {manager ? (
-          <>
-            <span className="num text-sm font-semibold" dir="ltr" data-testid="manager-phone">
-              {l.manager_phone}
-            </span>
-            <AppLink
-              number={manager}
-              text={null}
-              title="فتح محادثة رقم الإدارة في واتساب"
-              className={green}
-            >
-              واتساب الإدارة
-            </AppLink>
-            <a
-              href={`https://web.whatsapp.com/send?phone=${manager}`}
-              target="whatsapp-web"
-              title="فتح محادثة رقم الإدارة في واتساب ويب"
-              className={`${green} pointer-coarse:hidden`}
-            >
-              ويب
-            </a>
-            <a href={`tel:+${manager}`} title="اتصال برقم الإدارة" className={plainPill}>
-              <Phone className="size-3.5" aria-hidden /> اتصال
-            </a>
-            <button
-              type="button"
-              onClick={() => copy(l.manager_phone ?? "")}
-              title="نسخ رقم الإدارة"
-              className={plainPill}
-            >
-              <Copy className="size-3.5" aria-hidden /> نسخ
-            </button>
-            <button
-              type="button"
-              onClick={onEditManager}
-              title="تعديل رقم الإدارة"
-              className={plainPill}
-            >
-              <Pencil className="size-3.5" aria-hidden /> تعديل
-            </button>
-          </>
-        ) : (
-          <>
-            <span className="text-xs text-muted-foreground">لسه ما بعتتهوش</span>
-            <button type="button" onClick={onEditManager} className={plainPill}>
-              <Pencil className="size-3.5" aria-hidden /> إضافة رقم
-            </button>
-          </>
-        )}
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-        <span className="flex flex-wrap items-center gap-1">
-          <AppLink
-            number={clinic}
-            text={null}
-            title="فتح محادثة العيادة في واتساب"
-            className={green}
+          <select
+            value={l.status}
+            onChange={(e) => onStatus(e.target.value as LeadStatus)}
+            aria-label="حالة العيادة"
+            className={`rounded-lg px-2.5 py-1.5 text-xs font-medium outline-none ring-1 ring-border focus:ring-2 focus:ring-ring ${STATUS_TONE[l.status]}`}
           >
-            واتساب العيادة
-          </AppLink>
-          <a
-            href={`https://web.whatsapp.com/send?phone=${clinic}`}
-            target="whatsapp-web"
-            title="فتح محادثة العيادة في واتساب ويب"
-            className={`${green} pointer-coarse:hidden`}
-          >
-            ويب
-          </a>
-        </span>
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          aria-expanded={open}
-          className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/10"
-        >
-          المحادثة
-          <ChevronDown
-            className={`size-4 transition-transform ${open ? "rotate-180" : ""}`}
-            aria-hidden
-          />
-        </button>
-      </div>
-
-      {open ? (
-        <ChatThread
-          queryKey={["thread", l.id]}
-          load={() => fetchThread(l.id)}
-          lead={l}
-          empty="مفيش رسايل متسجلة للعيادة دي لسه. البوت بيسجّل من أول ما اتحدّث، وأول ما حد يكتب في المحادثة بيطلب الرسايل القديمة من الموبايل."
+            {STATUS_ORDER.map((s) => (
+              <option key={s} value={s}>
+                {STATUS_LABEL[s]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <NumberActions phone={l.phone} who="العيادة" call={false} />
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-xl bg-muted/50 px-3 py-2 ring-1 ring-border">
+          <span className="text-xs font-medium text-muted-foreground">رقم الإدارة</span>
+          {l.manager_phone ? (
+            <>
+              <span className="num text-sm font-semibold" dir="ltr" data-testid="manager-phone">
+                {l.manager_phone}
+              </span>
+              <NumberActions phone={l.manager_phone} who="الإدارة" onEdit={onEditManager} />
+            </>
+          ) : (
+            <>
+              <span className="text-xs text-muted-foreground">لسه ما بعتتهوش</span>
+              <button type="button" onClick={onEditManager} className={plainPill}>
+                <Pencil className="size-3.5" aria-hidden /> إضافة رقم
+              </button>
+            </>
+          )}
+        </div>
+        <ChatTabs
+          tabs={[
+            { value: "clinic" as const, label: "مع العيادة" },
+            ...(l.manager_phone ? [{ value: "manager" as const, label: "مع الإدارة" }] : []),
+          ]}
+          value={tab}
+          onChange={setTab}
         />
-      ) : null}
-    </article>
+      </header>
+      <ChatThread
+        key={tab}
+        queryKey={["thread", l.id, tab, chatPhone]}
+        load={async () =>
+          tab === "manager"
+            ? // the management number's chat, whichever clinic it is saved on (a chain shares one)
+              fetchChat(chatPhone)
+            : (await fetchThread(l.id)).filter((m) => samePhone(m.chat_phone, chatPhone))
+        }
+        lead={l}
+        boxClassName="max-lg:max-h-[65dvh] lg:min-h-0 lg:flex-1"
+        empty={
+          tab === "manager"
+            ? "لسه مفيش رسايل مع رقم الإدارة ده."
+            : "مفيش رسايل متسجلة للعيادة دي لسه. البوت بيسجّل من أول ما اتحدّث."
+        }
+      />
+    </>
   );
 }
