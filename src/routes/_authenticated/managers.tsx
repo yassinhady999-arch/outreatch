@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { ChevronDown, Copy, Pencil, Phone, Search } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
-import { ChatThread } from "@/components/ChatThread";
+import { ChatMessages, ChatThread } from "@/components/ChatThread";
 import { AppLink } from "@/components/WhatsAppButtons";
 import { copyText } from "@/lib/clipboard";
 import {
@@ -16,13 +16,11 @@ import {
   type LeadStatus,
 } from "@/lib/leads";
 import {
-  fetchChat,
   fetchChats,
   fetchManagerLeads,
   fetchThread,
   fullTime,
   managerCards,
-  messageLabel,
   MissingSqlError,
   parsePhoneInput,
   samePhone,
@@ -275,10 +273,9 @@ function ManagerItem({
   onStatus: (leadId: string, status: LeadStatus) => void;
   onEdit: () => void;
 }) {
-  const [open, setOpen] = useState<"manager" | "clinic" | null>(null);
+  const [clinicOpen, setClinicOpen] = useState(false);
   const n = whatsappNumber(c.phone);
   const first = c.leads[0]!;
-  const toggle = (which: "manager" | "clinic") => setOpen((v) => (v === which ? null : which));
 
   const copy = async () => {
     if (await copyText(c.phone)) toast.success("اتنسخ الرقم");
@@ -333,32 +330,29 @@ function ManagerItem({
         </button>
       </div>
 
-      <div className="rounded-xl bg-muted/50 p-3 ring-1 ring-border">
-        <div className="mb-1 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-          <span>
-            آخر رسالة مع الإدارة
-            {c.last
-              ? ` — ${c.last.author === "clinic" ? "منه" : c.last.author === "bot" ? "من البوت" : "منك"}`
-              : ""}
-          </span>
-          {c.last ? <span title={fullTime(c.last.sent_at)}>{timeAgo(c.last.sent_at)}</span> : null}
+      <section aria-label="المحادثة مع الإدارة" className="flex flex-col gap-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 text-[11px] text-muted-foreground">
+          <span className="font-medium text-foreground">المحادثة مع الإدارة</span>
+          {c.messages.length ? (
+            <span>
+              <span className="num">{c.sent}</span> منك · <span className="num">{c.received}</span>{" "}
+              منه
+              {c.last ? (
+                <>
+                  {" · آخر رسالة "}
+                  <span title={fullTime(c.last.sent_at)}>{timeAgo(c.last.sent_at)}</span>
+                </>
+              ) : null}
+            </span>
+          ) : null}
         </div>
-        {c.last ? (
-          <p className="line-clamp-3 text-sm leading-relaxed whitespace-pre-line">
-            {messageLabel(c.last.kind, c.last.body)}
-          </p>
-        ) : (
-          <p className="text-xs text-muted-foreground">
-            لسه مفيش رسايل مع الرقم ده. أول ما تكلّمه من الموبايل، المحادثة هتتسجل هنا.
-          </p>
-        )}
-        {c.sent + c.received > 0 ? (
-          <p className="mt-1 text-[11px] text-muted-foreground">
-            <span className="num">{c.sent}</span> رسالة منك ·{" "}
-            <span className="num">{c.received}</span> منه
-          </p>
-        ) : null}
-      </div>
+        <ChatMessages
+          messages={c.messages}
+          lead={first}
+          maxHeight="max-h-[24rem]"
+          empty="لسه مفيش رسايل مع رقم الإدارة ده. أول ما تكلّمه من الموبايل، المحادثة هتتسجل هنا."
+        />
+      </section>
 
       <ul className="space-y-1.5">
         {c.leads.map((l) => (
@@ -387,38 +381,19 @@ function ManagerItem({
       <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
         <button
           type="button"
-          onClick={() => toggle("manager")}
-          aria-expanded={open === "manager"}
-          className="inline-flex items-center gap-1 rounded-lg bg-primary/10 px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/15"
-        >
-          المحادثة مع الإدارة
-          <ChevronDown
-            className={`size-4 transition-transform ${open === "manager" ? "rotate-180" : ""}`}
-            aria-hidden
-          />
-        </button>
-        <button
-          type="button"
-          onClick={() => toggle("clinic")}
-          aria-expanded={open === "clinic"}
+          onClick={() => setClinicOpen((v) => !v)}
+          aria-expanded={clinicOpen}
           className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted"
         >
           محادثة العيادة
           <ChevronDown
-            className={`size-4 transition-transform ${open === "clinic" ? "rotate-180" : ""}`}
+            className={`size-4 transition-transform ${clinicOpen ? "rotate-180" : ""}`}
             aria-hidden
           />
         </button>
       </div>
 
-      {open === "manager" ? (
-        <ChatThread
-          queryKey={["chat", c.phone]}
-          load={() => fetchChat(c.phone)}
-          lead={first}
-          empty="لسه مفيش رسايل مع رقم الإدارة ده. أول ما تكلّمه من الموبايل، المحادثة هتتسجل هنا."
-        />
-      ) : open === "clinic" ? (
+      {clinicOpen ? (
         <ChatThread
           queryKey={["clinic-chat", first.id]}
           load={async () =>

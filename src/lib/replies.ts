@@ -230,6 +230,8 @@ export interface ManagerCard {
   since: string;
   contact: ManagerContact;
   last: ThreadMessage | null;
+  /** the whole chat with this number, oldest first */
+  messages: ThreadMessage[];
   sent: number;
   received: number;
 }
@@ -247,6 +249,7 @@ export function managerCards(leads: ReplyLead[], messages: ThreadMessage[]): Man
       since: "",
       contact: "none" as ManagerContact,
       last: null,
+      messages: [],
       sent: 0,
       received: 0,
     };
@@ -257,6 +260,7 @@ export function managerCards(leads: ReplyLead[], messages: ThreadMessage[]): Man
   for (const m of messages) {
     const card = byPhone.get(key(m.chat_phone));
     if (!card) continue;
+    card.messages.push(m);
     if (m.author === "clinic") card.received++;
     else card.sent++;
     if (m.kind !== "reaction" && (!card.last || m.sent_at >= card.last.sent_at)) card.last = m;
@@ -265,6 +269,7 @@ export function managerCards(leads: ReplyLead[], messages: ThreadMessage[]): Man
   return [...byPhone.values()]
     .map((c) => ({
       ...c,
+      messages: c.messages.sort((a, b) => a.sent_at.localeCompare(b.sent_at)),
       contact: !c.last
         ? ("none" as const)
         : c.last.author === "clinic"
