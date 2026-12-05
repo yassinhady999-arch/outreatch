@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { botHealth, fetchBotStatus, HEALTH_BADGE } from "@/lib/bot-status";
+import { botHealth, fetchBotStatuses, HEALTH_BADGE } from "@/lib/bot-status";
 import { formatArabicDate } from "@/lib/leads";
 
 /**
@@ -20,8 +20,8 @@ import { formatArabicDate } from "@/lib/leads";
  */
 function BotBadge() {
   const status = useQuery({
-    queryKey: ["bot-status"],
-    queryFn: fetchBotStatus,
+    queryKey: ["bot-statuses"],
+    queryFn: fetchBotStatuses,
     refetchInterval: 60_000,
     retry: false,
   });
