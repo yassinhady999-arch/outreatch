@@ -89,6 +89,13 @@ export function AppShell({ children, badge }: { children: ReactNode; badge?: str
                 {badge}
               </span>
             ) : null}
+            <Link
+              to="/developers"
+              title="الـ API: ربط أدوات تانية ببيانات المنصة"
+              className="rounded-full px-3 py-1.5 font-medium text-muted-foreground transition-colors hover:text-foreground data-[status=active]:text-primary"
+            >
+              API
+            </Link>
             <button
               onClick={signOut}
               className="rounded-full px-3 py-1.5 text-muted-foreground transition-colors hover:text-foreground"

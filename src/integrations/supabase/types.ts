@@ -14,6 +14,36 @@ export type Database = {
   }
   public: {
     Tables: {
+      api_keys: {
+        Row: {
+          created_at: string
+          id: string
+          key_hash: string
+          last_used_at: string | null
+          name: string
+          prefix: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          key_hash: string
+          last_used_at?: string | null
+          name?: string
+          prefix: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          key_hash?: string
+          last_used_at?: string | null
+          name?: string
+          prefix?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       assignments: {
         Row: {
           assign_date: string
@@ -321,6 +351,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      api_get: {
+        Args: { p_key: string; p_resource: string; p_params?: Json }
+        Returns: Json
+      }
       category_stats: { Args: never; Returns: Json }
       distribute_leads: { Args: { p_today?: string }; Returns: number }
       forecast_leads: { Args: { p_today: string; p_date: string }; Returns: Json }
