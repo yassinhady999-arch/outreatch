@@ -266,6 +266,46 @@ function createSession(session) {
   let connected = false;
   let pendingQr = null; // shown at /qr while the number isn't linked
 
+  /*
+   * Staying connected. Every connect() makes a new socket and bumps `gen`: events of older sockets
+   * are ignored. A failed or stuck attempt never ends the retries: each failure schedules the next
+   * one (5 s, 10 s, 20 s … up to 5 minutes), and a watchdog starts a fresh attempt when the number
+   * has been down for 4 minutes with no attempt in progress — before this, one stuck attempt (the
+   * server's network blinking) left the number «بيتصل» for hours.
+   */
+  let gen = 0;
+  let reconnectTimer = null;
+  let downSince = Date.now(); // null while connected (or waiting for a QR scan)
+  let attempts = 0;
+  let lastAttemptAt = 0;
+  let waVersion = null; // WhatsApp Web version, fetched once (a slow fetch must not block reconnects)
+
+  /** Down for 4 minutes with no attempt in progress (stuck or never scheduled) → a fresh attempt. */
+  function watchdog() {
+    if (connected || pendingQr || downSince === null) return;
+    if (Date.now() - downSince < 4 * 60_000 || Date.now() - lastAttemptAt < 4 * 60_000) return;
+    slog("⚠️ واتساب مش متصل بقاله أكتر من 4 دقايق — بيبدأ محاولة اتصال جديدة");
+    scheduleReconnect(0);
+  }
+
+  function scheduleReconnect(wait) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = setTimeout(() => {
+      connect().catch((e) => {
+        slog("تعذّر الاتصال:", e?.message ?? e);
+        reportError(`تعذّر الاتصال بواتساب: ${e?.message ?? e}`);
+        scheduleReconnect(60_000);
+      });
+    }, wait);
+  }
+
+  async function latestVersion() {
+    if (waVersion) return waVersion;
+    const r = await Promise.race([fetchLatestBaileysVersion().catch(() => null), sleep(8000).then(() => null)]);
+    if (r?.isLatest) waVersion = r.version;
+    return r?.version ?? null;
+  }
+
   /** The session store, opened once and kept across reconnects. */
   let auth = null;
   async function openAuth() {
@@ -284,10 +324,17 @@ function createSession(session) {
   }
 
   async function connect() {
+    const my = ++gen;
+    lastAttemptAt = Date.now();
     auth ??= await openAuth();
-    const { version } = await fetchLatestBaileysVersion();
+    const version = await latestVersion();
+    if (my !== gen) return; // a newer attempt started meanwhile
+    // Drop the socket of an earlier attempt, if any (its events are ignored from now on)
+    try {
+      sock?.end(undefined);
+    } catch {}
     sock = makeWASocket({
-      version,
+      ...(version ? { version } : {}),
       auth: auth.state,
       browser: Browsers.windows("Mersal"),
       logger: pino({ level: "silent" }),
@@ -296,6 +343,7 @@ function createSession(session) {
     sock.ev.on("creds.update", auth.saveCreds);
 
     sock.ev.on("connection.update", async ({ connection, lastDisconnect, qr }) => {
+      if (my !== gen) return; // an old socket
       if (qr) {
         pendingQr = qr;
         report({ state: "qr", qr_image: await QRCode.toDataURL(qr, { width: 360, margin: 2 }), phone: null, sender_ok: null, note: null });
@@ -323,6 +371,8 @@ function createSession(session) {
           return;
         }
         connected = true;
+        downSince = null;
+        attempts = 0;
         sender = await findSender(ownJid).catch(() => null);
         slog(`✓ واتساب متصل (${own})`);
         if (!sender) slog("⚠️ الرقم ده مش متسجل في «أرقام الإرسال» على الموقع — هرد على العيادات بس، ومش هبعت تحيات.");
@@ -331,6 +381,9 @@ function createSession(session) {
       }
       if (connection === "close") {
         connected = false;
+        pendingQr = null;
+        downSince ??= Date.now();
+        attempts++;
         const code = lastDisconnect?.error?.output?.statusCode;
         if (code === DisconnectReason.loggedOut) {
           // The phone (or WhatsApp) removed this linked device: forget the session and show a
@@ -338,25 +391,31 @@ function createSession(session) {
           await auth.clear().catch((e) => slog("تعذّر مسح الجلسة:", e.message));
           auth = null;
           sender = null;
+          attempts = 0;
           slog("⚠️ واتساب طلّع البوت من الأجهزة المرتبطة — افتح صفحة «ربط واتساب» على الموقع وامسح الكود الجديد.");
           report({ state: "connecting", qr_image: null, phone: null, sender_ok: null, note: "واتساب طلّع البوت من الأجهزة المرتبطة — بيجهّز كود جديد" });
-          setTimeout(() => connect().catch((e) => slog("تعذّر الاتصال:", e.message)), 3000);
+          scheduleReconnect(3000);
           return;
         }
         // Another copy of the bot opened the same number (e.g. the laptop and the server at
         // once). Back off so the two don't keep kicking each other out.
         const replaced = code === DisconnectReason.connectionReplaced;
-        const wait = replaced ? 10 * 60_000 : 5000;
+        // 5 s, 10 s, 20 s … then every 5 minutes
+        const wait = replaced ? 10 * 60_000 : Math.min(5000 * 2 ** Math.min(attempts - 1, 6), 5 * 60_000);
+        const why = lastDisconnect?.error?.message ?? "";
         slog(
           replaced
             ? "⚠️ نسخة تانية من البوت فتحت نفس الرقم — هستنى 10 دقايق. شغّل البوت في مكان واحد بس."
-            : "الاتصال وقع، بيرجع يتصل…",
+            : `الاتصال وقع (كود ${code ?? "؟"}${why ? ` · ${why}` : ""}) — محاولة ${attempts}، بيرجع يتصل بعد ${Math.round(wait / 1000)} ثانية…`,
         );
         report({
           state: "connecting",
-          note: replaced ? "نسخة تانية من البوت فتحت نفس الرقم — بيستنى 10 دقايق. شغّل البوت في مكان واحد بس" : "الاتصال بواتساب وقع — بيرجع يتصل",
+          note: replaced
+            ? "نسخة تانية من البوت فتحت نفس الرقم — بيستنى 10 دقايق. شغّل البوت في مكان واحد بس"
+            : `الاتصال بواتساب وقع — بيحاول يرجع (محاولة ${attempts})`,
         });
-        setTimeout(() => connect().catch((e) => slog("تعذّر الاتصال:", e.message)), wait);
+        if (attempts >= 3) reportError(`الاتصال بواتساب وقع ${attempts} مرات ورا بعض (كود ${code ?? "؟"}${why ? ` · ${why}` : ""})`);
+        scheduleReconnect(wait);
       }
     });
 
@@ -855,7 +914,9 @@ function createSession(session) {
       report();
       // The heartbeat: the site says «البوت واقف» when this stops
       setInterval(() => report(), 60_000);
-      await connect();
+      // The watchdog (not while a QR code waits to be scanned)
+      setInterval(watchdog, 60_000);
+      scheduleReconnect(0);
       greetLoop();
       replyLoop();
     },
@@ -874,6 +935,8 @@ function createSession(session) {
       typeAndSend,
       greetLoop,
       dueReplies,
+      watchdog,
+      state: () => ({ connected, attempts, downSince, gen, lastAttemptAt }),
       status,
       botSent,
       statusWrite: () => statusWrite,
