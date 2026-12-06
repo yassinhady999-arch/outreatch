@@ -14,6 +14,7 @@ import makeWASocket, {
   Browsers,
   DisconnectReason,
   fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
   generateMessageIDV2,
   isLidUser,
   jidNormalizedUser,
@@ -211,6 +212,30 @@ const clock = (d) => d.toLocaleTimeString("ar-EG", { hour: "numeric", minute: "2
 // putting the bot to sleep (it sleeps after 15 minutes without visits).
 const PUBLIC_URL = process.env.RENDER_EXTERNAL_URL || process.env.PUBLIC_URL || "";
 
+/*
+ * The WhatsApp Web version the sockets say they are. WhatsApp refuses old ones with "Connection
+ * Failure" 405 — on 6 December both numbers were refused all night: Baileys' own version file had
+ * moved (404), so the old version built into Baileys was used. The version now comes from
+ * web.whatsapp.com itself (Baileys' file as a second choice), is kept 6 hours, fetched again after
+ * a 405, and a slow fetch (8 s) never holds up a reconnect.
+ */
+// Accepted by WhatsApp on 6 December 2026 (checked): used only when neither fetch works
+const KNOWN_GOOD_WA_VERSION = [2, 3000, 1057597896];
+let waVersion = null;
+let waVersionAt = 0;
+const within = (promise, ms) => Promise.race([promise.catch(() => null), sleep(ms).then(() => null)]);
+async function latestWaVersion(force = false) {
+  if (!force && waVersion && Date.now() - waVersionAt < 6 * 3600_000) return waVersion;
+  const web = await within(fetchLatestWaWebVersion(), 8000);
+  const found = web?.isLatest ? web : await within(fetchLatestBaileysVersion(), 8000);
+  if (found?.isLatest) {
+    if (found.version.join(".") !== waVersion?.join(".")) log(`نسخة واتساب ويب: ${found.version.join(".")}`);
+    waVersion = found.version;
+    waVersionAt = Date.now();
+  }
+  return waVersion ?? KNOWN_GOOD_WA_VERSION;
+}
+
 /* ---------- one WhatsApp session per sending number ---------- */
 
 /** name → session (see createSession). */
@@ -278,7 +303,7 @@ function createSession(session) {
   let downSince = Date.now(); // null while connected (or waiting for a QR scan)
   let attempts = 0;
   let lastAttemptAt = 0;
-  let waVersion = null; // WhatsApp Web version, fetched once (a slow fetch must not block reconnects)
+  let refreshVersion = false; // after a 405: fetch WhatsApp Web's version again before the next attempt
 
   /** Down for 4 minutes with no attempt in progress (stuck or never scheduled) → a fresh attempt. */
   function watchdog() {
@@ -299,12 +324,6 @@ function createSession(session) {
     }, wait);
   }
 
-  async function latestVersion() {
-    if (waVersion) return waVersion;
-    const r = await Promise.race([fetchLatestBaileysVersion().catch(() => null), sleep(8000).then(() => null)]);
-    if (r?.isLatest) waVersion = r.version;
-    return r?.version ?? null;
-  }
 
   /** The session store, opened once and kept across reconnects. */
   let auth = null;
@@ -327,7 +346,8 @@ function createSession(session) {
     const my = ++gen;
     lastAttemptAt = Date.now();
     auth ??= await openAuth();
-    const version = await latestVersion();
+    const version = await latestWaVersion(refreshVersion);
+    refreshVersion = false;
     if (my !== gen) return; // a newer attempt started meanwhile
     // Drop the socket of an earlier attempt, if any (its events are ignored from now on)
     try {
@@ -399,6 +419,8 @@ function createSession(session) {
         }
         // Another copy of the bot opened the same number (e.g. the laptop and the server at
         // once). Back off so the two don't keep kicking each other out.
+        // 405 "Connection Failure": WhatsApp refuses this WhatsApp Web version — get the current one
+        if (code === 405) refreshVersion = true;
         const replaced = code === DisconnectReason.connectionReplaced;
         // 5 s, 10 s, 20 s … then every 5 minutes
         const wait = replaced ? 10 * 60_000 : Math.min(5000 * 2 ** Math.min(attempts - 1, 6), 5 * 60_000);
