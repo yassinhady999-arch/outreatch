@@ -147,7 +147,7 @@
   font-feature-settings: "tnum";
 }
 
-/* The wall behind a conversation: a soft tint and faint line drawings (bubbles, ticks, clocks) */
+/* The wall behind a conversation: a soft tint and line drawings (bubbles, ticks, clocks) at 30% */
 @utility chat-wall {
   background-color: var(--chat-wall);
   background-image: url("/illustrations/chat-wallpaper.svg");
