@@ -18,6 +18,7 @@ import { Route as AuthenticatedDevelopersRouteImport } from './routes/_authentic
 import { Route as AuthenticatedLogRouteImport } from './routes/_authenticated/log'
 import { Route as AuthenticatedManagersRouteImport } from './routes/_authenticated/managers'
 import { Route as AuthenticatedRepliesRouteImport } from './routes/_authenticated/replies'
+import { Route as AuthenticatedSegmentsRouteImport } from './routes/_authenticated/segments'
 import { Route as AuthenticatedSendersRouteImport } from './routes/_authenticated/senders'
 import { Route as AuthenticatedTodayRouteImport } from './routes/_authenticated/today'
 import { Route as AuthenticatedWhatsappRouteImport } from './routes/_authenticated/whatsapp'
@@ -67,6 +68,11 @@ const AuthenticatedRepliesRoute = AuthenticatedRepliesRouteImport.update({
   path: '/replies',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedSegmentsRoute = AuthenticatedSegmentsRouteImport.update({
+  id: '/segments',
+  path: '/segments',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedSendersRoute = AuthenticatedSendersRouteImport.update({
   id: '/senders',
   path: '/senders',
@@ -97,6 +103,7 @@ export interface FileRoutesByFullPath {
   '/log': typeof AuthenticatedLogRoute
   '/managers': typeof AuthenticatedManagersRoute
   '/replies': typeof AuthenticatedRepliesRoute
+  '/segments': typeof AuthenticatedSegmentsRoute
   '/senders': typeof AuthenticatedSendersRoute
   '/today': typeof AuthenticatedTodayRoute
   '/whatsapp': typeof AuthenticatedWhatsappRoute
@@ -111,6 +118,7 @@ export interface FileRoutesByTo {
   '/log': typeof AuthenticatedLogRoute
   '/managers': typeof AuthenticatedManagersRoute
   '/replies': typeof AuthenticatedRepliesRoute
+  '/segments': typeof AuthenticatedSegmentsRoute
   '/senders': typeof AuthenticatedSendersRoute
   '/today': typeof AuthenticatedTodayRoute
   '/whatsapp': typeof AuthenticatedWhatsappRoute
@@ -127,6 +135,7 @@ export interface FileRoutesById {
   '/_authenticated/log': typeof AuthenticatedLogRoute
   '/_authenticated/managers': typeof AuthenticatedManagersRoute
   '/_authenticated/replies': typeof AuthenticatedRepliesRoute
+  '/_authenticated/segments': typeof AuthenticatedSegmentsRoute
   '/_authenticated/senders': typeof AuthenticatedSendersRoute
   '/_authenticated/today': typeof AuthenticatedTodayRoute
   '/_authenticated/whatsapp': typeof AuthenticatedWhatsappRoute
@@ -143,6 +152,7 @@ export interface FileRouteTypes {
     | '/log'
     | '/managers'
     | '/replies'
+    | '/segments'
     | '/senders'
     | '/today'
     | '/whatsapp'
@@ -157,6 +167,7 @@ export interface FileRouteTypes {
     | '/log'
     | '/managers'
     | '/replies'
+    | '/segments'
     | '/senders'
     | '/today'
     | '/whatsapp'
@@ -172,6 +183,7 @@ export interface FileRouteTypes {
     | '/_authenticated/log'
     | '/_authenticated/managers'
     | '/_authenticated/replies'
+    | '/_authenticated/segments'
     | '/_authenticated/senders'
     | '/_authenticated/today'
     | '/_authenticated/whatsapp'
@@ -250,6 +262,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedRepliesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/segments': {
+      id: '/_authenticated/segments'
+      path: '/segments'
+      fullPath: '/segments'
+      preLoaderRoute: typeof AuthenticatedSegmentsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/senders': {
       id: '/_authenticated/senders'
       path: '/senders'
@@ -288,6 +307,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedLogRoute: typeof AuthenticatedLogRoute
   AuthenticatedManagersRoute: typeof AuthenticatedManagersRoute
   AuthenticatedRepliesRoute: typeof AuthenticatedRepliesRoute
+  AuthenticatedSegmentsRoute: typeof AuthenticatedSegmentsRoute
   AuthenticatedSendersRoute: typeof AuthenticatedSendersRoute
   AuthenticatedTodayRoute: typeof AuthenticatedTodayRoute
   AuthenticatedWhatsappRoute: typeof AuthenticatedWhatsappRoute
@@ -300,6 +320,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedLogRoute: AuthenticatedLogRoute,
   AuthenticatedManagersRoute: AuthenticatedManagersRoute,
   AuthenticatedRepliesRoute: AuthenticatedRepliesRoute,
+  AuthenticatedSegmentsRoute: AuthenticatedSegmentsRoute,
   AuthenticatedSendersRoute: AuthenticatedSendersRoute,
   AuthenticatedTodayRoute: AuthenticatedTodayRoute,
   AuthenticatedWhatsappRoute: AuthenticatedWhatsappRoute,

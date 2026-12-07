@@ -96,21 +96,36 @@ export function ListHeader<T extends string>({
           </button>
         ))}
       </div>
-      <label className="relative block">
-        <span className="sr-only">بحث</span>
-        <Search
-          className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground"
-          aria-hidden
-        />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => onQuery(e.target.value)}
-          placeholder={placeholder}
-          className="w-full rounded-lg bg-input py-2 pr-9 pl-3 text-sm outline-none ring-1 ring-border focus:ring-ring"
-        />
-      </label>
+      <SearchBox query={query} onQuery={onQuery} placeholder={placeholder} />
     </div>
+  );
+}
+
+/** The search field of a list. */
+export function SearchBox({
+  query,
+  onQuery,
+  placeholder,
+}: {
+  query: string;
+  onQuery: (q: string) => void;
+  placeholder: string;
+}) {
+  return (
+    <label className="relative block">
+      <span className="sr-only">بحث</span>
+      <Search
+        className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground"
+        aria-hidden
+      />
+      <input
+        type="search"
+        value={query}
+        onChange={(e) => onQuery(e.target.value)}
+        placeholder={placeholder}
+        className="w-full rounded-lg bg-input py-2 pr-9 pl-3 text-sm outline-none ring-1 ring-border focus:ring-ring"
+      />
+    </label>
   );
 }
 

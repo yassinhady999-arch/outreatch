@@ -14,7 +14,8 @@ export type ThreadMessage = Pick<
   "id" | "author" | "kind" | "body" | "auto" | "sent_at" | "chat_phone"
 >;
 
-const REPLY_FIELDS =
+/** The columns the conversation pages read. */
+export const REPLY_FIELDS =
   "id, name, phone, city, status, step, category_id, greeted_at, replied_at, manager_phone, manager_phone_at, last_in_at, last_in_text, last_in_kind, last_msg_at, last_msg_author";
 
 export type ReplyLead = Pick<

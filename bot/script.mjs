@@ -8,6 +8,7 @@
 
 export const SCRIPT = [
   // 1 — after they answer the salam: may I have the management's or the manager's number?
+  // (the site's «تصنيف العملاء» finds it by its start: ASK_START in src/lib/classify.ts)
   [
     "الله يحييك عندك مانع تعطيني رقم الإدارة أو المدير؟",
     "عندي اقتراح عن إعلانات تيك توك وسناب لابتسامة هوليود[ في {city}] أريد رقم التواصل معه عشان أعرضها عليه",

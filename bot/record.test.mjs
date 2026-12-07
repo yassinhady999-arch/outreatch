@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import {
   botAuthored,
+  cleanText,
   GREETING,
   isMobilePhone,
   managerPhoneIn,
@@ -10,6 +11,7 @@ import {
   phoneFromDigits,
   phonesIn,
   phonesInVcard,
+  scriptMessage,
 } from "./core.mjs";
 import { FOLLOW_UP, SCRIPT } from "./script.mjs";
 
@@ -112,4 +114,16 @@ test("the SQL the bot writes to exists in the migration", () => {
   assert.ok(sql.includes("UNIQUE (user_id, chat_phone, wa_id)"));
   assert.ok(sql.includes("manager_phone text"));
   assert.ok(sql.includes("manager_phone_at timestamptz"));
+});
+
+test("the site's «تصنيف العملاء» recognizes the bot's ask for the management's number", () => {
+  // src/lib/classify.ts finds message 1 in the record by how it starts, once sent
+  const site = fs.readFileSync(new URL("../src/lib/classify.ts", import.meta.url), "utf8");
+  const start = site.match(/export const ASK_START = "([^"]+)"/)?.[1];
+  assert.ok(start, "ASK_START in src/lib/classify.ts");
+  for (const city of ["الرياض", ""]) {
+    const sent = scriptMessage(SCRIPT, 1, { name: "عيادة د. وائل", city });
+    assert.ok(sent.startsWith(start), `«${sent.slice(0, 30)}…» should start with «${start}»`);
+  }
+  for (const other of [GREETING, FOLLOW_UP]) assert.ok(!cleanText(other).startsWith(start));
 });
