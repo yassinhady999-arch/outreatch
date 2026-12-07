@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { ArrowRight, Contact, Plus } from "lucide-react";
+import { ArrowRight, Plus } from "lucide-react";
 import { toast } from "sonner";
+import { ManagerNumberIcon } from "@/components/Brand";
 import { ChatThread } from "@/components/ChatThread";
 import { Avatar, ChatTabs, NumberActions } from "@/components/Inbox";
 import {
@@ -130,7 +131,7 @@ export function ClinicConversation({
           {l.manager_phone ? (
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-xl bg-success/60 py-1 ps-3 pe-1 ring-1 ring-success-foreground/15">
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-success-foreground">
-                <Contact className="size-3.5" aria-hidden /> رقم الإدارة
+                <ManagerNumberIcon className="size-3.5" /> رقم الإدارة
               </span>
               <span className="num text-sm font-semibold" dir="ltr" data-testid="manager-phone">
                 {l.manager_phone}

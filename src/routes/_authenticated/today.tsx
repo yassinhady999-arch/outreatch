@@ -2,8 +2,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ChevronLeft, ChevronRight, Shuffle } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { DispatchIcon } from "@/components/Brand";
 import { WhatsAppButtons } from "@/components/WhatsAppButtons";
 import {
   STATUS_LABEL,
@@ -216,7 +217,7 @@ function TodayPage() {
                 disabled={distribute.isPending || activeSenders.length === 0}
                 className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <Shuffle className="size-4" aria-hidden />
+                <DispatchIcon className="size-4" />
                 توزيع العملاء الجدد
               </button>
             )}

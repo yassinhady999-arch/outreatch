@@ -1,14 +1,7 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import {
-  CalendarCheck,
-  ChartColumn,
-  History,
-  Layers,
-  LogOut,
-  Smartphone,
-  Users,
-} from "lucide-react";
+import { CalendarCheck, ChartColumn, History, Layers, LogOut, Users } from "lucide-react";
+import { LogoTile, SenderIcon } from "@/components/Brand";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { botHealth, fetchBotStatuses, HEALTH_BADGE } from "@/lib/bot-status";
@@ -44,7 +37,7 @@ const tabs = [
   { to: "/segments", label: "تصنيف العملاء", short: "تصنيف", Icon: Layers },
   { to: "/clients", label: "العملاء", short: "العملاء", Icon: Users },
   { to: "/analytics", label: "التحليلات", short: "تحليلات", Icon: ChartColumn },
-  { to: "/senders", label: "أرقام الإرسال", short: "الأرقام", Icon: Smartphone },
+  { to: "/senders", label: "أرقام الإرسال", short: "الأرقام", Icon: SenderIcon },
   { to: "/log", label: "السجل", short: "السجل", Icon: History },
 ] as const;
 
@@ -68,9 +61,7 @@ export function AppShell({ children, badge }: { children: ReactNode; badge?: str
       <div className="mx-auto max-w-[1400px] px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-8">
         <header className="rise flex flex-wrap items-center justify-between gap-3 sm:gap-4">
           <div className="flex items-center gap-3">
-            <div className="grid size-9 place-items-center rounded-xl bg-primary text-lg font-semibold text-primary-foreground sm:size-10">
-              م
-            </div>
+            <LogoTile className="size-9 sm:size-10" />
             <div>
               <div className="text-[15px] font-semibold leading-tight">مِرسال</div>
               <div className="hidden text-xs text-muted-foreground sm:block">

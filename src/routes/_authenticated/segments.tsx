@@ -1,15 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import {
-  Ban,
-  Contact,
-  MessageCircleOff,
-  MessageCircleQuestion,
-  MessagesSquare,
-  Send,
-} from "lucide-react";
+import { Ban, MessageCircleOff, MessageCircleQuestion, MessagesSquare, Send } from "lucide-react";
+import type { ComponentType } from "react";
 import { AppShell } from "@/components/AppShell";
+import { ManagerNumberIcon } from "@/components/Brand";
 import { ClinicConversation } from "@/components/ClinicConversation";
 import { InboxLayout, InboxRow, NoConversation, SearchBox } from "@/components/Inbox";
 import { MessageText } from "@/components/MessageText";
@@ -43,9 +38,12 @@ export const Route = createFileRoute("/_authenticated/segments")({
 });
 
 /** Colour and icon of each group (card, bar, badge). */
-const LOOK: Record<View, { Icon: typeof Contact; chip: string; bar: string }> = {
+const LOOK: Record<
+  View,
+  { Icon: ComponentType<{ className?: string }>; chip: string; bar: string }
+> = {
   manager: {
-    Icon: Contact,
+    Icon: ManagerNumberIcon,
     chip: "bg-success text-success-foreground",
     bar: "bg-success-foreground",
   },

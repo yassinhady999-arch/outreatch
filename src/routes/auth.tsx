@@ -1,6 +1,7 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
+import { LogoTile } from "@/components/Brand";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/auth")({
@@ -9,7 +10,10 @@ export const Route = createFileRoute("/auth")({
       { title: "الدخول — مِرسال" },
       { name: "description", content: "سجّل الدخول لإدارة توزيع العملاء على أرقام الإرسال." },
       { property: "og:title", content: "الدخول — مِرسال" },
-      { property: "og:description", content: "سجّل الدخول لإدارة توزيع العملاء على أرقام الإرسال." },
+      {
+        property: "og:description",
+        content: "سجّل الدخول لإدارة توزيع العملاء على أرقام الإرسال.",
+      },
     ],
   }),
   component: AuthPage,
@@ -56,9 +60,7 @@ function AuthPage() {
 
       <div className="rise glass w-full max-w-sm rounded-2xl p-6">
         <div className="mb-5 flex items-center gap-3">
-          <div className="grid size-10 place-items-center rounded-xl bg-primary text-lg font-semibold text-primary-foreground">
-            م
-          </div>
+          <LogoTile className="size-11" />
           <div>
             <div className="text-[15px] font-semibold leading-tight">مِرسال</div>
             <div className="text-xs text-muted-foreground">توزيع العملاء على أرقام الإرسال</div>
