@@ -2,8 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { ChevronLeft, ChevronRight, Shuffle } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { GreetedChip } from "@/components/GreetedChip";
 import { WhatsAppButtons } from "@/components/WhatsAppButtons";
 import {
   STATUS_LABEL,
@@ -78,7 +78,9 @@ function TodayPage() {
     mutationFn: () => distributeLeads(),
     onSuccess: (count) => {
       qc.invalidateQueries();
-      toast.success(count > 0 ? `تم توزيع ${count} عميلاً على أرقام الإرسال` : "لا يوجد عملاء جدد للتوزيع");
+      toast.success(
+        count > 0 ? `تم توزيع ${count} عميلاً على أرقام الإرسال` : "لا يوجد عملاء جدد للتوزيع",
+      );
     },
     onError: () => toast.error("تعذّر التوزيع"),
   });
@@ -143,7 +145,9 @@ function TodayPage() {
       setLeadNoWhatsapp(id, noWhatsapp),
     onSuccess: (_d, v) => {
       qc.invalidateQueries();
-      toast.success(v.noWhatsapp ? "نُقل الرقم إلى قائمة «بدون واتساب»" : "أُعيد الرقم إلى القوائم العادية");
+      toast.success(
+        v.noWhatsapp ? "نُقل الرقم إلى قائمة «بدون واتساب»" : "أُعيد الرقم إلى القوائم العادية",
+      );
     },
     onError: () => toast.error("تعذّر تحديث الحالة"),
   });
@@ -167,44 +171,52 @@ function TodayPage() {
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={() => setDate(shiftDate(date, -1))}
               aria-label="اليوم السابق"
-              className="glass rounded-lg px-2.5 py-1.5 text-sm transition-colors hover:bg-muted"
+              title="اليوم السابق"
+              className="glass grid size-9 place-items-center rounded-lg transition-colors hover:bg-muted"
             >
-              →
+              <ChevronRight className="size-4" aria-hidden />
             </button>
             <input
               type="date"
               value={date}
               onChange={(e) => e.target.value && setDate(e.target.value)}
-              className="num glass rounded-lg px-3 py-1.5 text-xs outline-none"
+              aria-label="اليوم"
+              className="num glass h-9 rounded-lg px-3 text-sm outline-none focus:ring-2 focus:ring-ring"
             />
             <button
+              type="button"
               onClick={() => setDate(shiftDate(date, 1))}
               aria-label="اليوم التالي"
-              className="glass rounded-lg px-2.5 py-1.5 text-sm transition-colors hover:bg-muted"
+              title="اليوم التالي"
+              className="glass grid size-9 place-items-center rounded-lg transition-colors hover:bg-muted"
             >
-              ←
+              <ChevronLeft className="size-4" aria-hidden />
             </button>
             {!isToday && (
               <button
+                type="button"
                 onClick={() => setDate(todayISO())}
-                className="rounded-lg bg-primary/10 px-3 py-1.5 text-xs font-medium text-primary transition-colors hover:bg-primary/20"
+                className="h-9 rounded-lg bg-primary/10 px-3 text-xs font-medium text-primary transition-colors hover:bg-primary/20"
               >
                 العودة لليوم
               </button>
             )}
           </div>
           <div className="flex items-center gap-3">
-            <span className="text-[11px] tabular-nums text-muted-foreground">
+            <span className="text-xs tabular-nums text-muted-foreground">
               {isFuture ? `${forecastRows.length} متوقَّع` : `${rows.length} مخصص`}
             </span>
             {isToday && (
               <button
+                type="button"
                 onClick={() => distribute.mutate()}
                 disabled={distribute.isPending || activeSenders.length === 0}
-                className="rounded-lg bg-primary px-4 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
+                className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
               >
+                <Shuffle className="size-4" aria-hidden />
                 توزيع العملاء الجدد
               </button>
             )}
@@ -233,7 +245,9 @@ function TodayPage() {
               const sent = mine.filter((a) => a.sent).length;
               const used = mine.filter(usesCapacity).length;
               const pending = mine.filter(isPending).length;
-              const pct = s.daily_limit ? Math.min(100, Math.round((sent / s.daily_limit) * 100)) : 0;
+              const pct = s.daily_limit
+                ? Math.min(100, Math.round((sent / s.daily_limit) * 100))
+                : 0;
               const full = used >= s.daily_limit;
               return (
                 <div key={s.id} className="rise glass rounded-2xl p-4 sm:p-5">
@@ -253,7 +267,7 @@ function TodayPage() {
                       >
                         {sent}
                       </div>
-                      <div className="text-[10px] text-muted-foreground">مُرسَل</div>
+                      <div className="text-xs text-muted-foreground">مُرسَل</div>
                     </div>
                   </div>
 
@@ -394,7 +408,7 @@ function ForecastView({
                 <div className="num text-2xl font-bold leading-none text-primary">
                   {mine.length}
                 </div>
-                <div className="text-[10px] text-muted-foreground">متوقَّع</div>
+                <div className="text-xs text-muted-foreground">متوقَّع</div>
               </div>
             </div>
             <div className="mt-4 space-y-2 border-t border-border pt-3">
@@ -423,7 +437,7 @@ function ForecastView({
 
 function CategoryChip({ name }: { name: string | undefined }) {
   return name ? (
-    <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground ring-1 ring-border">
+    <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground ring-1 ring-border">
       {name}
     </span>
   ) : null;
@@ -447,66 +461,78 @@ function AssignmentRow({
   // Distributed on an earlier day and carried over by distribute_leads() because it wasn't sent
   const assignedOn = new Date(a.created_at);
   const rolledOver = toISODate(assignedOn) < a.assign_date;
-  const chip = "rounded-md px-2.5 py-1.5 text-xs sm:px-2 sm:py-0.5 sm:text-[11px]";
+  const chip = "rounded-md px-2.5 py-1.5 text-xs ring-1 transition-colors sm:px-2 sm:py-1";
+  const name = lead?.name || lead?.phone || "";
   return (
-    // Phone: name/number on one line, the buttons wrap underneath instead of squeezing them
-    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2.5">
-      <label className="flex min-w-[12rem] flex-1 items-center gap-2.5">
-        <input
-          type="checkbox"
-          checked={a.sent}
-          onChange={(e) => onToggle({ id: a.id, sent: e.target.checked })}
-          className="size-5 shrink-0 accent-primary sm:size-4"
-        />
-        <span className="flex min-w-0 flex-col items-start">
+    // The name gets its own line (with the status); the number, its chips and the buttons go under it
+    <div className="flex items-start gap-3 py-3">
+      <input
+        type="checkbox"
+        checked={a.sent}
+        onChange={(e) => onToggle({ id: a.id, sent: e.target.checked })}
+        aria-label={`اتبعتت: ${name}`}
+        className="mt-0.5 size-5 shrink-0 accent-primary sm:size-4"
+      />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-start justify-between gap-2">
           <span
-            className={`max-w-full truncate text-sm ${noWa ? "text-muted-foreground line-through" : ""}`}
+            title={name}
+            className={`line-clamp-2 text-sm leading-snug font-medium ${noWa ? "text-muted-foreground line-through" : ""}`}
           >
-            {lead?.name || lead?.phone}
+            {name}
           </span>
-          <span className="num text-[11px] text-muted-foreground" dir="ltr">
-            {lead?.phone}
+          {lead ? (
+            <span
+              className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_TONE[lead.status]}`}
+            >
+              {STATUS_LABEL[lead.status]}
+            </span>
+          ) : null}
+        </div>
+        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <span className="flex flex-wrap items-center gap-1.5">
+            <span className="num text-xs text-muted-foreground" dir="ltr">
+              {lead?.phone}
+            </span>
+            <CategoryChip name={category} />
+            {/* «التحية ✓» on the buttons already says the greeting went out */}
+            {rolledOver ? (
+              <span
+                title={`مُرحَّل من ${formatArabicDate(assignedOn)}`}
+                className="shrink-0 rounded-md bg-warning px-1.5 py-0.5 text-[11px] text-warning-foreground"
+              >
+                مُرحَّل
+              </span>
+            ) : null}
           </span>
-        </span>
-        <CategoryChip name={category} />
-        {lead?.greeted_at ? <GreetedChip at={lead.greeted_at} /> : null}
-        {rolledOver ? (
-          <span
-            title={`مُرحَّل من ${formatArabicDate(assignedOn)}`}
-            className="shrink-0 rounded-md bg-warning px-1.5 py-0.5 text-[10px] text-warning-foreground"
-          >
-            مُرحَّل
+          <span className="flex flex-wrap items-center gap-1.5">
+            {lead && !noWa ? (
+              <WhatsAppButtons
+                phone={lead.phone}
+                message={lead.message}
+                greeted={Boolean(lead.greeted_at)}
+                onGreet={() => onGreet(lead.id)}
+                onOpen={() => {
+                  if (!a.sent) onToggle({ id: a.id, sent: true });
+                }}
+              />
+            ) : null}
+            {lead ? (
+              <button
+                type="button"
+                onClick={() => onNoWhatsapp({ id: lead.id, noWhatsapp: !noWa })}
+                title={noWa ? "إعادة الرقم إلى واتساب" : "الرقم ليس لديه واتساب"}
+                className={`${chip} ${
+                  noWa
+                    ? "bg-accent/15 text-accent ring-accent/30"
+                    : "text-muted-foreground ring-border hover:text-foreground"
+                }`}
+              >
+                {noWa ? "بدون واتساب ✕" : "بدون واتساب؟"}
+              </button>
+            ) : null}
           </span>
-        ) : null}
-      </label>
-      <div className="flex flex-wrap items-center gap-1.5 ps-7.5 sm:ps-0">
-        {lead && !noWa ? (
-          <WhatsAppButtons
-            phone={lead.phone}
-            message={lead.message}
-            greeted={Boolean(lead.greeted_at)}
-            onGreet={() => onGreet(lead.id)}
-            onOpen={() => {
-              if (!a.sent) onToggle({ id: a.id, sent: true });
-            }}
-          />
-        ) : null}
-        {lead ? (
-          <button
-            onClick={() => onNoWhatsapp({ id: lead.id, noWhatsapp: !noWa })}
-            title={noWa ? "إعادة الرقم إلى واتساب" : "الرقم ليس لديه واتساب"}
-            className={`${chip} ring-1 transition-colors ${
-              noWa
-                ? "bg-accent/15 text-accent ring-accent/30"
-                : "text-muted-foreground ring-border hover:text-foreground"
-            }`}
-          >
-            {noWa ? "بدون واتساب ✕" : "بدون واتساب؟"}
-          </button>
-        ) : null}
-        {lead ? (
-          <span className={`${chip} ${STATUS_TONE[lead.status]}`}>{STATUS_LABEL[lead.status]}</span>
-        ) : null}
+        </div>
       </div>
     </div>
   );

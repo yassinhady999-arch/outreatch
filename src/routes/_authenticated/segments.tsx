@@ -12,6 +12,7 @@ import {
 import { AppShell } from "@/components/AppShell";
 import { ClinicConversation } from "@/components/ClinicConversation";
 import { InboxLayout, InboxRow, NoConversation, SearchBox } from "@/components/Inbox";
+import { MessageText } from "@/components/MessageText";
 import {
   CARDS,
   classTime,
@@ -23,7 +24,7 @@ import {
   type View,
 } from "@/lib/classify";
 import { whatsappNumber } from "@/lib/leads";
-import { messageLabel, timeAgo } from "@/lib/replies";
+import { timeAgo } from "@/lib/replies";
 
 export const Route = createFileRoute("/_authenticated/segments")({
   head: () => ({
@@ -76,7 +77,7 @@ const EMPTY: Record<View, string> = {
   other: "مفيش ردود تانية.",
 };
 
-const pill = "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium";
+const pill = "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium";
 
 function SegmentsPage() {
   const leads = useQuery({
@@ -141,8 +142,7 @@ function SegmentsPage() {
 
   return (
     <AppShell>
-      {/* On a phone an open conversation takes the screen: no cards above it */}
-      <div className={`rise mt-6 ${open ? "max-lg:hidden" : ""}`}>
+      <div className="rise mt-6">
         <h1 className="text-xl font-semibold">تصنيف العملاء</h1>
         <p className="mt-1 max-w-3xl text-sm leading-relaxed text-muted-foreground">
           العيادات متقسمة حسب ردها على رسالة البوت «عندك مانع تعطيني رقم الإدارة أو المدير؟». دوس
@@ -153,7 +153,7 @@ function SegmentsPage() {
       <div
         role="tablist"
         aria-label="المجموعات"
-        className={`mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6 ${open ? "max-lg:hidden" : ""}`}
+        className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6"
       >
         {CARDS.map((c, i) => {
           const { Icon, chip, bar } = LOOK[c.value];
@@ -216,7 +216,6 @@ function SegmentsPage() {
 
       <InboxLayout
         open={!!open}
-        onBack={() => setSelected(null)}
         list={
           <>
             <div className="space-y-2 border-b border-border p-3">
@@ -248,11 +247,7 @@ function SegmentsPage() {
                   <InboxRow
                     key={l.id}
                     active={l.id === selected}
-                    onSelect={() => {
-                      setSelected(l.id);
-                      // on a phone the conversation replaces the list: start at its top
-                      if (!window.matchMedia("(min-width: 1024px)").matches) window.scrollTo(0, 0);
-                    }}
+                    onSelect={() => setSelected(l.id)}
                     title={l.name || l.phone}
                     time={timeAgo(classTime(l, view))}
                     snippet={<Snippet lead={l} view={view} />}
@@ -270,6 +265,7 @@ function SegmentsPage() {
               key={`${open.id}-${view}`}
               lead={open}
               badge={<RowBadge lead={open} view={view} />}
+              onBack={() => setSelected(null)}
               {...(view === "contacted" ? { startTab: "manager" as const } : {})}
             />
           ) : (
@@ -286,7 +282,10 @@ function Snippet({ lead: l, view }: { lead: ClassifiedLead; view: View }) {
   const last = l.managerChat?.last;
   if (view === "contacted" && last)
     return (
-      <>{`${last.author === "clinic" ? "الإدارة" : "إنت"}: ${messageLabel(last.kind, last.body)}`}</>
+      <>
+        {last.author === "clinic" ? "الإدارة" : "إنت"}:{" "}
+        <MessageText kind={last.kind} body={last.body} />
+      </>
     );
   if (l.cls === "manager")
     return (
@@ -299,7 +298,7 @@ function Snippet({ lead: l, view }: { lead: ClassifiedLead; view: View }) {
     );
   if (l.cls === "silent") return <>طلب رقم الإدارة اتبعت {timeAgo(l.askedAt)}</>;
   if (l.cls === "other" && !l.last_in_at) return <>ردّت قبل ما البوت يسجّل المحادثات</>;
-  return <>{messageLabel(l.last_in_kind, l.last_in_text) || "—"}</>;
+  return <MessageText kind={l.last_in_kind} body={l.last_in_text} empty="—" />;
 }
 
 /**

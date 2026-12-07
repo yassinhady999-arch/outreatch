@@ -53,6 +53,11 @@
   --color-warning-foreground: var(--warning-foreground);
   --color-neutral-chip: var(--neutral-chip);
   --color-neutral-chip-foreground: var(--neutral-chip-foreground);
+
+  --color-chat-wall: var(--chat-wall);
+  --color-bubble-in: var(--bubble-in);
+  --color-bubble-out: var(--bubble-out);
+  --color-bubble-bot: var(--bubble-bot);
 }
 
 :root {
@@ -96,11 +101,32 @@
   --warning-foreground: oklch(0.55 0.13 62);
   --neutral-chip: oklch(0.283 0.026 182 / 0.07);
   --neutral-chip-foreground: oklch(0.283 0.026 182 / 0.6);
+
+  /* Conversations, like WhatsApp: a tinted wall, theirs white, yours green, the bot's teal */
+  --chat-wall: oklch(0.94 0.012 180);
+  --chat-dot: oklch(0.505 0.088 176 / 0.09);
+  --bubble-in: oklch(1 0 0);
+  --bubble-out: oklch(0.93 0.055 158);
+  --bubble-bot: oklch(0.96 0.022 196);
+  --bubble-shadow: oklch(0.283 0.026 182 / 0.16);
 }
 
 @layer base {
   * {
     border-color: var(--color-border);
+  }
+
+  /* Keyboard focus, visible on every control (fields keep their own ring) */
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled),
+  [role="button"],
+  [role="tab"],
+  select {
+    cursor: pointer;
   }
 
   body {
@@ -120,6 +146,50 @@
 @utility num {
   font-family: var(--font-mono);
   font-feature-settings: "tnum";
+}
+
+/* The wall behind a conversation: a soft tint with a fine dot pattern */
+@utility chat-wall {
+  background-color: var(--chat-wall);
+  background-image: radial-gradient(var(--chat-dot) 1.2px, transparent 1.3px);
+  background-size: 18px 18px;
+}
+
+@utility bubble {
+  position: relative;
+  box-shadow: 0 1px 1px var(--bubble-shadow);
+}
+
+/*
+ * The corner a message bubble points with, on the first message of a group. The site is RTL:
+ * theirs sit on the right (tail-right), ours on the left (tail-left).
+ */
+@utility tail-right {
+  border-top-right-radius: 0;
+  &::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: -7px;
+    width: 8px;
+    height: 13px;
+    background: inherit;
+    clip-path: polygon(0 0, 100% 0, 0 100%);
+  }
+}
+
+@utility tail-left {
+  border-top-left-radius: 0;
+  &::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: -7px;
+    width: 8px;
+    height: 13px;
+    background: inherit;
+    clip-path: polygon(0 0, 100% 0, 100% 100%);
+  }
 }
 
 @keyframes meter-fill {
@@ -145,6 +215,18 @@
 
 @utility rise {
   animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* Less motion for those who asked their system for it */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* iOS zooms the page into any focused field under 16px. Unlayered, so it beats text-* utilities. */

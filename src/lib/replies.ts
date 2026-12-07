@@ -90,28 +90,20 @@ export async function setManagerPhone(id: string, phone: string | null) {
   if (error) throw error;
 }
 
-/** What a message without text was. */
+/** What a message without text was (MessageText puts its icon in front). */
 export const KIND_LABEL: Record<string, string> = {
-  image: "📷 صورة",
-  video: "🎬 فيديو",
-  voice: "🎤 رسالة صوتية",
-  audio: "🎵 ملف صوتي",
-  document: "📄 ملف",
+  image: "صورة",
+  video: "فيديو",
+  voice: "رسالة صوتية",
+  audio: "ملف صوتي",
+  document: "ملف",
   sticker: "ملصق",
-  contact: "👤 جهة اتصال",
-  location: "📍 موقع",
+  contact: "جهة اتصال",
+  location: "موقع",
   reaction: "تفاعل",
-  poll: "📊 تصويت",
+  poll: "تصويت",
   other: "رسالة",
 };
-
-/** The text to show for a message: its text, or what it was plus its caption. */
-export function messageLabel(kind: string | null | undefined, body: string | null | undefined) {
-  const text = (body ?? "").trim();
-  if (!kind || kind === "text") return text;
-  const label = KIND_LABEL[kind] ?? KIND_LABEL["other"];
-  return text ? `${label} — ${text}` : label;
-}
 
 const relative = new Intl.RelativeTimeFormat("ar", { numeric: "auto" });
 const dateTime = new Intl.DateTimeFormat("ar-EG", {

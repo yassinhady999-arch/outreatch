@@ -39,7 +39,10 @@ export const Route = createFileRoute("/_authenticated/log")({
       { title: "السجل — مِرسال" },
       { name: "description", content: "سجل نشاط كل رقم إرسال: الأرقام المرسلة وعددها يوميًا." },
       { property: "og:title", content: "السجل — مِرسال" },
-      { property: "og:description", content: "سجل نشاط كل رقم إرسال: الأرقام المرسلة وعددها يوميًا." },
+      {
+        property: "og:description",
+        content: "سجل نشاط كل رقم إرسال: الأرقام المرسلة وعددها يوميًا.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -66,8 +69,7 @@ function LogPage() {
       toast.success("تمت إضافة رقم الإرسال");
     },
     onError: (err) => {
-      if (err instanceof Error && err.message === "DUPLICATE")
-        toast.error("هذا الرقم مضاف مسبقًا");
+      if (err instanceof Error && err.message === "DUPLICATE") toast.error("هذا الرقم مضاف مسبقًا");
       else toast.error("تعذّرت الإضافة");
     },
   });
@@ -169,6 +171,7 @@ function SenderLog({
     const d = dayOf(r);
     days.set(d, [...(days.get(d) ?? []), r]);
   });
+  const most = Math.max(0, ...[...days.values()].map((l) => l.length));
   return (
     <section className="rise glass overflow-hidden rounded-2xl">
       <div className="flex flex-wrap items-center justify-between gap-3 p-5">
@@ -203,34 +206,54 @@ function SenderLog({
             لم يُرسل من هذا الرقم بعد.
           </p>
         ) : (
-          [...days.entries()].map(([d, list]) => <DayRow key={d} day={d} list={list} />)
+          [...days.entries()].map(([d, list]) => <DayRow key={d} day={d} list={list} most={most} />)
         )}
       </div>
     </section>
   );
 }
 
-function DayRow({ day, list }: { day: string; list: SentRow[] }) {
+/** One day of a sender: how many it messaged (a bar against its busiest day), the numbers on a click. */
+function DayRow({ day, list, most }: { day: string; list: SentRow[]; most: number }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="border-b border-border last:border-b-0">
       <button
+        type="button"
         onClick={() => setOpen(!open)}
-        className="flex w-full items-center justify-between px-5 py-3 text-sm transition-colors hover:bg-muted/40"
+        aria-expanded={open}
+        className="flex w-full items-center gap-4 px-5 py-3 text-sm transition-colors hover:bg-muted/40"
       >
-        <span className="font-medium">{fmtDay(day)}</span>
-        <span className="flex items-center gap-2 text-muted-foreground">
-          <span className="num rounded-full bg-card px-2.5 py-0.5 text-xs ring-1 ring-border">
-            {list.length} رقم
+        <span className="w-36 shrink-0 text-right font-medium">{fmtDay(day)}</span>
+        <span
+          className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-muted sm:max-w-xl"
+          aria-hidden
+        >
+          <span
+            className="block h-full rounded-full bg-primary/60"
+            style={{ width: `${most ? Math.round((list.length / most) * 100) : 0}%` }}
+          />
+        </span>
+        <span className="ms-auto flex shrink-0 items-center gap-2 text-muted-foreground">
+          <span className="min-w-16 rounded-full bg-card px-2.5 py-0.5 text-center text-xs ring-1 ring-border">
+            <span className="num">{list.length}</span> رقم
           </span>
-          <ChevronDown className={`size-4 transition-transform ${open ? "rotate-180" : ""}`} />
+          <ChevronDown
+            className={`size-4 transition-transform ${open ? "rotate-180" : ""}`}
+            aria-hidden
+          />
         </span>
       </button>
       {open ? (
         <ul className="grid gap-1.5 bg-muted/20 px-5 py-3 sm:grid-cols-2 lg:grid-cols-3">
           {list.map((r) => (
-            <li key={r.id} className="flex items-center justify-between rounded-lg bg-card px-3 py-2 text-xs ring-1 ring-border">
-              <span className="num" dir="ltr">{r.leads?.phone ?? "—"}</span>
+            <li
+              key={r.id}
+              className="flex items-center justify-between rounded-lg bg-card px-3 py-2 text-xs ring-1 ring-border"
+            >
+              <span className="num" dir="ltr">
+                {r.leads?.phone ?? "—"}
+              </span>
               <span className="text-muted-foreground">{r.leads?.name || ""}</span>
             </li>
           ))}

@@ -1,57 +1,63 @@
-import type { ReactNode } from "react";
-import { ArrowRight, Copy, Pencil, Phone, Search } from "lucide-react";
+import { useEffect, type ReactNode } from "react";
+import { Copy, MessageCircle, MessagesSquare, Pencil, Phone, Search } from "lucide-react";
 import { toast } from "sonner";
 import { AppLink } from "@/components/WhatsAppButtons";
 import { copyText } from "@/lib/clipboard";
 import { whatsappNumber } from "@/lib/leads";
 
 /**
- * «تصنيف العملاء» laid out like WhatsApp Web: the list and the
- * open conversation side by side on a computer; on a phone the list, then the conversation alone
- * with a back button.
+ * «تصنيف العملاء» laid out like WhatsApp Web: the list and the open conversation side by side on
+ * a computer; on a phone the list, and an open conversation over it on the whole screen (the
+ * list keeps its place underneath for when you go back).
  */
 
 // No display class on the green links: AppLink renders one link for phones and one for computers
-// and hides one of them with `hidden` / `pointer-coarse:hidden`, which a display class would undo
+// and hides one of them with `hidden` / `pointer-coarse:hidden`, which a display class would undo.
+// In a flex row they are blockified anyway, so their padding gives them their height.
 const pill =
-  "rounded-md px-2.5 py-1.5 text-xs font-medium ring-1 transition-colors sm:px-2 sm:py-1 sm:text-[11px]";
-export const greenPill = `${pill} bg-success text-success-foreground ring-success-foreground/30 hover:ring-success-foreground/60`;
-export const plainPill = `${pill} inline-flex items-center gap-1 bg-muted text-foreground ring-border hover:bg-muted/70`;
+  "rounded-lg px-3 py-2.5 text-xs leading-4 font-medium ring-1 transition-colors sm:py-2";
+export const greenPill = `${pill} bg-success text-success-foreground ring-success-foreground/25 hover:ring-success-foreground/60`;
+export const plainPill = `${pill} inline-flex items-center gap-1.5 bg-card text-foreground ring-border hover:bg-muted`;
+const iconButton =
+  "grid size-9 shrink-0 place-items-center rounded-lg bg-card text-muted-foreground ring-1 ring-border transition-colors hover:bg-muted hover:text-foreground sm:size-8";
 
-const panel =
-  "glass rise flex min-h-0 flex-col overflow-hidden rounded-2xl lg:h-[calc(100dvh-14rem)] lg:min-h-[34rem]";
+const panel = "glass rise flex min-h-0 flex-col overflow-hidden rounded-2xl";
+const desktopHeight = "lg:h-[calc(100dvh-14rem)] lg:min-h-[34rem]";
 
 export function InboxLayout({
   open,
-  onBack,
   list,
   conversation,
 }: {
-  /** a conversation is open (on a phone it replaces the list) */
+  /** a conversation is open (on a phone it covers the screen) */
   open: boolean;
-  onBack: () => void;
   list: ReactNode;
   conversation: ReactNode;
 }) {
+  // On a phone the page underneath stays put while a conversation covers it
+  useEffect(() => {
+    if (!open || window.matchMedia("(min-width: 1024px)").matches) return;
+    const before = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = before;
+    };
+  }, [open]);
+
   return (
     <div className="mt-4 lg:grid lg:grid-cols-[23rem_minmax(0,1fr)] lg:gap-4">
-      <section aria-label="القايمة" className={`${panel} ${open ? "max-lg:hidden" : ""}`}>
+      <section aria-label="القايمة" className={`${panel} ${desktopHeight}`}>
         {list}
       </section>
       <section
         aria-label="المحادثة"
-        className={`${panel} ${open ? "" : "max-lg:hidden"}`}
         data-testid="conversation"
+        className={`${panel} ${desktopHeight} ${
+          open
+            ? "max-lg:fixed max-lg:inset-0 max-lg:z-50 max-lg:rounded-none max-lg:bg-background max-lg:pt-[env(safe-area-inset-top)] max-lg:pb-[env(safe-area-inset-bottom)]"
+            : "max-lg:hidden"
+        }`}
       >
-        {open ? (
-          <button
-            type="button"
-            onClick={onBack}
-            className="flex items-center gap-1.5 border-b border-border px-4 py-2.5 text-sm font-medium text-primary lg:hidden"
-          >
-            <ArrowRight className="size-4" aria-hidden /> رجوع للقايمة
-          </button>
-        ) : null}
         {conversation}
       </section>
     </div>
@@ -80,9 +86,37 @@ export function SearchBox({
         value={query}
         onChange={(e) => onQuery(e.target.value)}
         placeholder={placeholder}
-        className="w-full rounded-lg bg-input py-2 pr-9 pl-3 text-sm outline-none ring-1 ring-border focus:ring-ring"
+        className="h-10 w-full rounded-xl bg-input pr-9 pl-3 text-sm ring-1 ring-border outline-none transition-shadow focus:ring-2 focus:ring-ring"
       />
     </label>
+  );
+}
+
+const AVATAR_TONES = [
+  "bg-primary/15 text-primary",
+  "bg-info text-info-foreground",
+  "bg-success text-success-foreground",
+  "bg-warning text-warning-foreground",
+  "bg-accent/15 text-accent",
+];
+
+/** The round initial of a clinic, in one of a few colours (always the same for a name). */
+export function Avatar({
+  name,
+  className = "size-10 text-sm",
+}: {
+  name: string;
+  className?: string;
+}) {
+  const tone =
+    AVATAR_TONES[[...name].reduce((sum, c) => sum + c.charCodeAt(0), 0) % AVATAR_TONES.length];
+  return (
+    <span
+      aria-hidden
+      className={`grid shrink-0 place-items-center rounded-full font-semibold ${tone} ${className}`}
+    >
+      {[...name.trim()][0] ?? "؟"}
+    </span>
   );
 }
 
@@ -111,33 +145,28 @@ export function InboxRow({
       aria-current={active ? "true" : undefined}
       data-testid="inbox-row"
       className={`flex w-full items-start gap-3 border-b border-border/60 px-3 py-3 text-right transition-colors ${
-        active ? "bg-primary/10" : "hover:bg-muted/60"
+        active ? "bg-primary/10 shadow-[inset_-3px_0_0_var(--color-primary)]" : "hover:bg-muted/60"
       }`}
     >
-      <span
-        aria-hidden
-        className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/15 text-sm font-semibold text-primary"
-      >
-        {[...title.trim()][0] ?? "؟"}
-      </span>
+      <Avatar name={title} />
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-2">
           <span className="truncate text-sm font-semibold">{title}</span>
-          {time ? <span className="shrink-0 text-[11px] text-muted-foreground">{time}</span> : null}
+          {time ? <span className="shrink-0 text-xs text-muted-foreground">{time}</span> : null}
         </span>
-        <span className="mt-0.5 flex items-center justify-between gap-2">
-          <span className="min-w-0 truncate text-xs text-muted-foreground">{snippet}</span>
+        <span className="mt-1 flex items-center justify-between gap-2">
+          <span className="min-w-0 truncate text-[13px] text-muted-foreground">{snippet}</span>
           {badge}
         </span>
         {sub ? (
-          <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{sub}</span>
+          <span className="mt-0.5 block truncate text-xs text-muted-foreground/80">{sub}</span>
         ) : null}
       </span>
     </button>
   );
 }
 
-/** WhatsApp, WhatsApp Web, call, copy and edit for one number. */
+/** WhatsApp, WhatsApp Web, then call, copy and edit as icons, for one number. */
 export function NumberActions({
   phone,
   who,
@@ -145,7 +174,7 @@ export function NumberActions({
   call = true,
 }: {
   phone: string;
-  /** «الإدارة» / «العيادة», for the button titles */
+  /** «الإدارة» / «العيادة», for the button names */
   who: string;
   onEdit?: () => void;
   call?: boolean;
@@ -156,9 +185,11 @@ export function NumberActions({
     else toast.error("تعذّر النسخ");
   };
   return (
-    <span className="flex flex-wrap items-center gap-1">
+    <span className="flex flex-wrap items-center gap-1.5">
       <AppLink number={n} text={null} title={`فتح محادثة ${who} في واتساب`} className={greenPill}>
-        واتساب
+        <span className="flex items-center gap-1.5">
+          <MessageCircle className="size-3.5" aria-hidden /> واتساب
+        </span>
       </AppLink>
       <a
         href={`https://web.whatsapp.com/send?phone=${n}`}
@@ -169,23 +200,40 @@ export function NumberActions({
         ويب
       </a>
       {call ? (
-        <a href={`tel:+${n}`} title={`اتصال بـ${who}`} className={plainPill}>
-          <Phone className="size-3.5" aria-hidden /> اتصال
+        <a
+          href={`tel:+${n}`}
+          title={`اتصال بـ${who}`}
+          aria-label={`اتصال بـ${who}`}
+          className={iconButton}
+        >
+          <Phone className="size-4" aria-hidden />
         </a>
       ) : null}
-      <button type="button" onClick={copy} title={`نسخ رقم ${who}`} className={plainPill}>
-        <Copy className="size-3.5" aria-hidden /> نسخ
+      <button
+        type="button"
+        onClick={copy}
+        title={`نسخ رقم ${who}`}
+        aria-label={`نسخ رقم ${who}`}
+        className={iconButton}
+      >
+        <Copy className="size-4" aria-hidden />
       </button>
       {onEdit ? (
-        <button type="button" onClick={onEdit} title={`تعديل رقم ${who}`} className={plainPill}>
-          <Pencil className="size-3.5" aria-hidden /> تعديل
+        <button
+          type="button"
+          onClick={onEdit}
+          title={`تعديل رقم ${who}`}
+          aria-label={`تعديل رقم ${who}`}
+          className={iconButton}
+        >
+          <Pencil className="size-4" aria-hidden />
         </button>
       ) : null}
     </span>
   );
 }
 
-/** «مع الإدارة» / «مع العيادة» above a conversation. */
+/** «مع العيادة» / «مع الإدارة» above a conversation. */
 export function ChatTabs<T extends string>({
   tabs,
   value,
@@ -197,7 +245,7 @@ export function ChatTabs<T extends string>({
 }) {
   if (tabs.length < 2) return null;
   return (
-    <div className="inline-flex rounded-lg bg-muted p-0.5" role="tablist">
+    <div className="flex rounded-xl bg-muted p-1 sm:inline-flex" role="tablist">
       {tabs.map((t) => (
         <button
           key={t.value}
@@ -205,9 +253,9 @@ export function ChatTabs<T extends string>({
           role="tab"
           aria-selected={value === t.value}
           onClick={() => onChange(t.value)}
-          className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+          className={`flex-1 rounded-lg px-4 py-1.5 text-sm font-medium whitespace-nowrap transition-colors sm:flex-none ${
             value === t.value
-              ? "bg-card text-foreground shadow-sm"
+              ? "bg-card text-foreground shadow-sm ring-1 ring-border"
               : "text-muted-foreground hover:text-foreground"
           }`}
         >
@@ -221,8 +269,13 @@ export function ChatTabs<T extends string>({
 /** What the conversation side shows before one is picked (on a computer). */
 export function NoConversation({ text }: { text: string }) {
   return (
-    <div className="grid flex-1 place-items-center p-8 text-center text-sm text-muted-foreground">
-      {text}
+    <div className="chat-wall grid flex-1 place-items-center p-8 text-center">
+      <div className="flex max-w-xs flex-col items-center gap-3 rounded-2xl bg-bubble-in/90 px-6 py-5 shadow-sm">
+        <span className="grid size-12 place-items-center rounded-full bg-primary/10 text-primary">
+          <MessagesSquare className="size-6" aria-hidden />
+        </span>
+        <p className="text-sm leading-relaxed text-muted-foreground">{text}</p>
+      </div>
     </div>
   );
 }

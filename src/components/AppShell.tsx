@@ -1,6 +1,14 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { CalendarCheck, ChartColumn, History, Layers, Smartphone, Users } from "lucide-react";
+import {
+  CalendarCheck,
+  ChartColumn,
+  History,
+  Layers,
+  LogOut,
+  Smartphone,
+  Users,
+} from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { botHealth, fetchBotStatuses, HEALTH_BADGE } from "@/lib/bot-status";
@@ -83,15 +91,18 @@ export function AppShell({ children, badge }: { children: ReactNode; badge?: str
             <Link
               to="/developers"
               title="الـ API: ربط أدوات تانية ببيانات المنصة"
-              className="rounded-full px-3 py-1.5 font-medium text-muted-foreground transition-colors hover:text-foreground data-[status=active]:text-primary"
+              className="rounded-full px-3 py-2 font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground data-[status=active]:text-primary"
             >
               API
             </Link>
             <button
+              type="button"
               onClick={signOut}
-              className="rounded-full px-3 py-1.5 text-muted-foreground transition-colors hover:text-foreground"
+              title="تسجيل الخروج"
+              className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
-              خروج
+              <LogOut className="size-3.5" aria-hidden />
+              <span className="max-sm:sr-only">خروج</span>
             </button>
           </div>
         </header>
@@ -101,8 +112,9 @@ export function AppShell({ children, badge }: { children: ReactNode; badge?: str
             <Link
               key={tab.to}
               to={tab.to}
-              className="rounded-lg px-4 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground data-[status=active]:bg-primary data-[status=active]:text-primary-foreground"
+              className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-foreground/70 transition-colors hover:bg-muted hover:text-foreground data-[status=active]:bg-primary data-[status=active]:text-primary-foreground data-[status=active]:shadow-sm"
             >
+              <tab.Icon className="size-4" aria-hidden />
               {tab.label}
             </Link>
           ))}

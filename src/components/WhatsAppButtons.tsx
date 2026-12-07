@@ -4,7 +4,7 @@ import { copyText } from "@/lib/clipboard";
 import { GREETING, whatsappNumber, withoutSalam } from "@/lib/leads";
 
 const pill =
-  "rounded-md px-2.5 py-1.5 text-xs font-medium ring-1 transition-colors sm:px-2 sm:py-0.5 sm:text-[11px]";
+  "rounded-md px-2.5 py-1.5 text-xs font-medium ring-1 transition-colors sm:px-2 sm:py-1";
 const green = `${pill} bg-success text-success-foreground ring-success-foreground/30 hover:ring-success-foreground/60`;
 
 /**

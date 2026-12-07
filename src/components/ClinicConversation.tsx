@@ -1,9 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { Pencil } from "lucide-react";
+import { ArrowRight, Contact, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { ChatThread } from "@/components/ChatThread";
-import { ChatTabs, NumberActions, plainPill } from "@/components/Inbox";
+import { Avatar, ChatTabs, NumberActions } from "@/components/Inbox";
 import {
   STATUS_LABEL,
   STATUS_ORDER,
@@ -31,11 +31,14 @@ export function ClinicConversation({
   lead: l,
   badge,
   startTab = "clinic",
+  onBack,
 }: {
   lead: ReplyLead;
   badge?: ReactNode;
   /** which chat shows first (the management's only when the clinic gave a number) */
   startTab?: "clinic" | "manager";
+  /** back to the list (a phone, where the conversation covers it) */
+  onBack?: () => void;
 }) {
   const qc = useQueryClient();
   const refresh = () => LEAD_LISTS.forEach((queryKey) => qc.invalidateQueries({ queryKey }));
@@ -73,12 +76,34 @@ export function ClinicConversation({
   const chatPhone = tab === "manager" && l.manager_phone ? l.manager_phone : l.phone;
   return (
     <>
-      <header className="space-y-2.5 border-b border-border p-4">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="min-w-0">
-            <div className="truncate text-base font-semibold">{l.name || l.phone}</div>
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-              {l.city ? <span>{l.city}</span> : null}
+      <header className="space-y-3 border-b border-border bg-card/80 px-3 py-3 sm:px-4">
+        <div className="flex items-start gap-2 sm:gap-3">
+          {onBack ? (
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="رجوع للقايمة"
+              title="رجوع للقايمة"
+              className="-ms-1 grid size-10 shrink-0 place-items-center rounded-full text-primary transition-colors hover:bg-muted lg:hidden"
+            >
+              <ArrowRight className="size-5" aria-hidden />
+            </button>
+          ) : null}
+          <Avatar name={l.name || l.phone} className="size-11 text-base max-sm:hidden" />
+          <div className="min-w-0 flex-1">
+            <h2
+              className="line-clamp-2 text-base leading-snug font-semibold"
+              title={l.name || l.phone}
+            >
+              {l.name || l.phone}
+            </h2>
+            <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
+              {l.city ? (
+                <>
+                  <span>{l.city}</span>
+                  <span aria-hidden>·</span>
+                </>
+              ) : null}
               <span className="num" dir="ltr">
                 {l.phone}
               </span>
@@ -89,7 +114,8 @@ export function ClinicConversation({
             value={l.status}
             onChange={(e) => changeStatus.mutate(e.target.value as LeadStatus)}
             aria-label="حالة العيادة"
-            className={`rounded-lg px-2.5 py-1.5 text-xs font-medium outline-none ring-1 ring-border focus:ring-2 focus:ring-ring ${STATUS_TONE[l.status]}`}
+            title="حالة العيادة"
+            className={`h-9 shrink-0 rounded-lg px-2.5 text-xs font-medium ring-1 ring-border outline-none focus:ring-2 focus:ring-ring ${STATUS_TONE[l.status]}`}
           >
             {STATUS_ORDER.map((s) => (
               <option key={s} value={s}>
@@ -98,25 +124,31 @@ export function ClinicConversation({
             ))}
           </select>
         </div>
-        <NumberActions phone={l.phone} who="العيادة" call={false} />
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-xl bg-muted/50 px-3 py-2 ring-1 ring-border">
-          <span className="text-xs font-medium text-muted-foreground">رقم الإدارة</span>
+
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <NumberActions phone={l.phone} who="العيادة" call={false} />
           {l.manager_phone ? (
-            <>
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-xl bg-success/60 py-1 ps-3 pe-1 ring-1 ring-success-foreground/15">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-success-foreground">
+                <Contact className="size-3.5" aria-hidden /> رقم الإدارة
+              </span>
               <span className="num text-sm font-semibold" dir="ltr" data-testid="manager-phone">
                 {l.manager_phone}
               </span>
               <NumberActions phone={l.manager_phone} who="الإدارة" onEdit={editManager} />
-            </>
+            </div>
           ) : (
-            <>
-              <span className="text-xs text-muted-foreground">لسه ما بعتتهوش</span>
-              <button type="button" onClick={editManager} className={plainPill}>
-                <Pencil className="size-3.5" aria-hidden /> إضافة رقم
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={editManager}
+              title="العيادة لسه ما بعتتش رقم الإدارة: اكتبه هنا لو وصلك"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-foreground/25 px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:border-primary hover:text-primary"
+            >
+              <Plus className="size-3.5" aria-hidden /> إضافة رقم الإدارة
+            </button>
           )}
         </div>
+
         <ChatTabs
           tabs={[
             { value: "clinic" as const, label: "مع العيادة" },
@@ -136,7 +168,7 @@ export function ClinicConversation({
             : (await fetchThread(l.id)).filter((m) => samePhone(m.chat_phone, chatPhone))
         }
         lead={l}
-        boxClassName="max-lg:max-h-[65dvh] lg:min-h-0 lg:flex-1"
+        boxClassName="min-h-0 flex-1"
         empty={
           tab === "manager"
             ? "لسه مفيش رسايل مع رقم الإدارة ده."

@@ -2,10 +2,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { FileUp, Trash2 } from "lucide-react";
+import { ChevronDown, FileUp, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { CategoriesPanel, type CategoryFilter } from "@/components/CategoriesPanel";
 import { GreetedChip } from "@/components/GreetedChip";
+import { SearchBox } from "@/components/Inbox";
 import { WhatsAppButtons } from "@/components/WhatsAppButtons";
 import { parseLeadsFile } from "@/lib/import-leads";
 import {
@@ -25,11 +26,15 @@ import {
   normalizePhone,
   setLeadNoWhatsapp,
   setLeadStatus,
+  whatsappNumber,
   type Lead,
   type LeadStatus,
 } from "@/lib/leads";
 
 type ClientsFilter = LeadStatus | "all" | "no_wa";
+
+/** Rows drawn at first, and added by each «اعرض كمان»: the whole list (over a thousand) is slow. */
+const PAGE_SIZE = 50;
 
 /** Category new clients and imports go into: a category id, "none", or "" (not chosen yet). */
 const TARGET_KEY = "mersal:target-category";
@@ -76,6 +81,10 @@ function ClientsPage() {
   const [filter, setFilter] = useState<ClientsFilter>("all");
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("all");
   const [target, setTarget] = useState("");
+  const [query, setQuery] = useState("");
+  const [shown, setShown] = useState(PAGE_SIZE);
+  // Another filter or search starts the list from its top again
+  useEffect(() => setShown(PAGE_SIZE), [filter, categoryFilter, query]);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => setTarget(readTarget()), []);
@@ -194,8 +203,14 @@ function ClientsPage() {
         : l.category_id === categoryFilter;
   const scoped = all.filter(inCategory);
   const noWaCount = scoped.filter((l) => l.no_whatsapp).length;
-  const rows = scoped.filter((l) =>
-    filter === "all" ? true : filter === "no_wa" ? l.no_whatsapp : l.status === filter,
+  const q = query.trim().toLowerCase();
+  const digits = q.replace(/D/g, "");
+  const rows = scoped.filter(
+    (l) =>
+      (filter === "all" ? true : filter === "no_wa" ? l.no_whatsapp : l.status === filter) &&
+      (!q ||
+        (l.name ?? "").toLowerCase().includes(q) ||
+        (digits.length >= 3 && whatsappNumber(l.phone).includes(digits))),
   );
   const countFor = (s: ClientsFilter) =>
     s === "all"
@@ -227,7 +242,7 @@ function ClientsPage() {
               <span className="mt-1 h-6 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
               <div>
                 <h3 className="text-base font-semibold text-foreground">إضافة عميل جديد</h3>
-                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                <p className="mt-0.5 text-xs text-muted-foreground">
                   يُوزَّع العميل تلقائيًا على أرقام الإرسال المفعّلة حسب الحد اليومي
                 </p>
               </div>
@@ -318,22 +333,39 @@ function ClientsPage() {
 
           {duplicate ? (
             <div className="mt-2 rounded-lg bg-accent/10 px-3 py-2 text-xs text-accent">
-              الرقم <span className="num">{duplicate}</span> موجود مسبقًا في القائمة — لا يمكن تكراره.
+              الرقم <span className="num">{duplicate}</span> موجود مسبقًا في القائمة — لا يمكن
+              تكراره.
             </div>
           ) : null}
         </div>
 
         {/* ============ فلترة الحالات ============ */}
-        <div className="flex flex-wrap gap-1.5 border-y border-border bg-muted/30 px-5 py-3">
-          <FilterChip active={filter === "all"} onClick={() => setFilter("all")} count={countFor("all")}>
+        <div className="flex flex-wrap items-center gap-1.5 border-y border-border bg-muted/30 px-3 py-3 sm:px-5">
+          <div className="mb-1.5 w-full sm:mb-0 sm:me-2 sm:w-64">
+            <SearchBox query={query} onQuery={setQuery} placeholder="دوّر بالاسم أو الرقم" />
+          </div>
+          <FilterChip
+            active={filter === "all"}
+            onClick={() => setFilter("all")}
+            count={countFor("all")}
+          >
             الكل
           </FilterChip>
           {STATUS_ORDER.map((s) => (
-            <FilterChip key={s} active={filter === s} onClick={() => setFilter(s)} count={countFor(s)}>
+            <FilterChip
+              key={s}
+              active={filter === s}
+              onClick={() => setFilter(s)}
+              count={countFor(s)}
+            >
               {STATUS_LABEL[s]}
             </FilterChip>
           ))}
-          <FilterChip active={filter === "no_wa"} onClick={() => setFilter("no_wa")} count={noWaCount}>
+          <FilterChip
+            active={filter === "no_wa"}
+            onClick={() => setFilter("no_wa")}
+            count={noWaCount}
+          >
             بدون واتساب
           </FilterChip>
         </div>
@@ -343,7 +375,7 @@ function ClientsPage() {
         <div className="p-3 pt-2 sm:p-5 sm:pt-2 md:overflow-x-auto">
           <table className="w-full border-separate border-spacing-y-2 text-right max-md:block">
             <thead className="max-md:hidden">
-              <tr className="text-[11px] font-medium text-muted-foreground">
+              <tr className="text-xs font-medium text-muted-foreground">
                 <th className="px-4 pb-1 text-right">رقم الهاتف</th>
                 <th className="px-4 pb-1 text-right">العميل</th>
                 <th className="px-4 pb-1 text-right">الحالة</th>
@@ -358,11 +390,11 @@ function ClientsPage() {
                     colSpan={5}
                     className="py-8 text-center text-sm text-muted-foreground max-md:block"
                   >
-                    لا أرقام في هذه القائمة.
+                    {q ? "مفيش نتايج للبحث ده." : "لا أرقام في هذه القائمة."}
                   </td>
                 </tr>
               ) : (
-                rows.map((l) => (
+                rows.slice(0, shown).map((l) => (
                   <tr
                     key={l.id}
                     className="bg-card transition-colors hover:bg-muted/40 max-md:grid max-md:grid-cols-[1fr_auto] max-md:items-center max-md:gap-2 max-md:rounded-xl max-md:border max-md:border-border max-md:p-3"
@@ -385,7 +417,9 @@ function ClientsPage() {
                     </td>
                     <td className="border-border max-md:order-1 max-md:col-span-2 md:border-y md:px-4 md:py-3">
                       <div className="flex flex-col gap-0.5">
-                        <span className="text-sm font-semibold text-foreground">{l.name || "—"}</span>
+                        <span className="text-sm font-semibold text-foreground">
+                          {l.name || "—"}
+                        </span>
                         {l.instagram ? (
                           <a
                             href={instagramUrl(l.instagram)}
@@ -399,7 +433,9 @@ function ClientsPage() {
                       </div>
                     </td>
                     <td className="border-border max-md:order-3 max-md:col-span-2 md:border-y md:px-4 md:py-3">
-                      <span className={`inline-block rounded-lg px-2.5 py-1 text-[11px] font-medium ${STATUS_TONE[l.status]}`}>
+                      <span
+                        className={`inline-block rounded-lg px-2.5 py-1 text-[11px] font-medium ${STATUS_TONE[l.status]}`}
+                      >
                         {STATUS_LABEL[l.status]}
                       </span>
                       {l.no_whatsapp ? (
@@ -439,7 +475,9 @@ function ClientsPage() {
                     <td className="border-border max-md:order-5 md:rounded-l-xl md:border-y md:border-l md:px-4 md:py-3 md:text-center">
                       <div className="flex items-center justify-end gap-1 md:justify-center">
                         <button
-                          onClick={() => toggleNoWhatsapp.mutate({ id: l.id, noWhatsapp: !l.no_whatsapp })}
+                          onClick={() =>
+                            toggleNoWhatsapp.mutate({ id: l.id, noWhatsapp: !l.no_whatsapp })
+                          }
                           title={l.no_whatsapp ? "إعادة الرقم إلى واتساب" : "الرقم ليس لديه واتساب"}
                           className={`rounded-lg px-2 py-1.5 text-[11px] ring-1 transition-colors max-md:py-2 ${
                             l.no_whatsapp
@@ -463,6 +501,22 @@ function ClientsPage() {
               )}
             </tbody>
           </table>
+          {rows.length > shown ? (
+            <div className="mt-2 flex flex-col items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setShown((n) => n + PAGE_SIZE)}
+                className="inline-flex h-10 items-center gap-2 rounded-xl bg-card px-5 text-sm font-medium text-primary ring-1 ring-border transition-colors hover:bg-primary/10"
+              >
+                <ChevronDown className="size-4" aria-hidden />
+                اعرض كمان {Math.min(PAGE_SIZE, rows.length - shown)}
+              </button>
+              <span className="text-xs text-muted-foreground">
+                معروض <span className="num">{shown}</span> من{" "}
+                <span className="num">{rows.length}</span>
+              </span>
+            </div>
+          ) : null}
         </div>
 
         {/* ============ ملخص ============ */}
@@ -471,7 +525,8 @@ function ClientsPage() {
             إجمالي العملاء: <span className="font-semibold text-primary">{all.length}</span>
             {filter !== "all" || categoryFilter !== "all" ? (
               <>
-                {" "}— معروض حاليًا: <span className="font-semibold text-foreground">{rows.length}</span>
+                {" "}
+                — معروض حاليًا: <span className="font-semibold text-foreground">{rows.length}</span>
               </>
             ) : null}
           </p>
@@ -494,8 +549,10 @@ function FilterChip({
 }) {
   return (
     <button
+      type="button"
       onClick={onClick}
-      className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] transition-colors ${
+      aria-pressed={active}
+      className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs transition-colors ${
         active
           ? "bg-primary text-primary-foreground"
           : "bg-card text-muted-foreground ring-1 ring-border hover:text-foreground"
@@ -503,7 +560,7 @@ function FilterChip({
     >
       {children}
       <span
-        className={`num rounded-full px-1.5 text-[10px] ${
+        className={`num rounded-full px-1.5 text-[11px] ${
           active ? "bg-primary-foreground/20" : "bg-muted"
         }`}
       >
