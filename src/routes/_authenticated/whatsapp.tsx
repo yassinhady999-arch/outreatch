@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Loader2, Power, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
+import { Illustration } from "@/components/Brand";
 import { addSender, fetchSenders, updateSender, whatsappNumber, type Sender } from "@/lib/leads";
 import {
   botHealth,
@@ -285,47 +286,50 @@ function ConnectedBody({ status: s, senders }: { status: BotStatus; senders: Sen
 
 function OfflineCard({ last }: { last: BotStatus | null }) {
   return (
-    <div className={card}>
-      <div className="flex items-center gap-2 text-[15px] font-semibold text-destructive">
-        <TriangleAlert className="size-5" aria-hidden />
-        {last ? "البوت واقف" : "البوت لسه ماكلّمش الموقع"}
+    <div className={`${card} sm:flex sm:items-center sm:gap-6`}>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2 text-[15px] font-semibold text-destructive">
+          <TriangleAlert className="size-5" aria-hidden />
+          {last ? "البوت واقف" : "البوت لسه ماكلّمش الموقع"}
+        </div>
+        <p className="mt-2 text-sm text-muted-foreground">
+          {last ? (
+            <>
+              آخر إشارة منه: <span title={fullTime(last.seen_at)}>{timeAgo(last.seen_at)}</span>.
+              غالبًا السيرفر على <bdi dir="ltr">bot-hosting.net</bdi> وقف لأنه محتاج تجديد (كل 4
+              أيام).
+            </>
+          ) : (
+            <>
+              ارفع ملفات البوت الجديدة على <bdi dir="ltr">bot-hosting.net</bdi> وشغّله، وحالته هتظهر
+              هنا.
+            </>
+          )}
+        </p>
+        <ol className="mt-3 list-inside list-decimal space-y-1 text-sm">
+          <li>
+            افتح{" "}
+            <a
+              href="https://bot-hosting.net"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-primary hover:underline"
+            >
+              bot-hosting.net
+            </a>{" "}
+            وادخل على السيرفر.
+          </li>
+          <li>
+            دوس <span className="font-medium">Renew</span> لو طالب تجديد، وبعدين{" "}
+            <span className="font-medium">Restart</span>.
+          </li>
+          <li>ارجع للصفحة دي: لو رقم محتاج يتربط، الكود بتاعه هيظهر هنا.</li>
+        </ol>
+        <p className="mt-3 text-xs text-muted-foreground">
+          لو السيرفر اتمسح، اعمل سيرفر جديد وارفع ملفات البوت تاني مع ملف <bdi dir="ltr">.env</bdi>.
+        </p>
       </div>
-      <p className="mt-2 text-sm text-muted-foreground">
-        {last ? (
-          <>
-            آخر إشارة منه: <span title={fullTime(last.seen_at)}>{timeAgo(last.seen_at)}</span>.
-            غالبًا السيرفر على <bdi dir="ltr">bot-hosting.net</bdi> وقف لأنه محتاج تجديد (كل 4
-            أيام).
-          </>
-        ) : (
-          <>
-            ارفع ملفات البوت الجديدة على <bdi dir="ltr">bot-hosting.net</bdi> وشغّله، وحالته هتظهر
-            هنا.
-          </>
-        )}
-      </p>
-      <ol className="mt-3 list-inside list-decimal space-y-1 text-sm">
-        <li>
-          افتح{" "}
-          <a
-            href="https://bot-hosting.net"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-medium text-primary hover:underline"
-          >
-            bot-hosting.net
-          </a>{" "}
-          وادخل على السيرفر.
-        </li>
-        <li>
-          دوس <span className="font-medium">Renew</span> لو طالب تجديد، وبعدين{" "}
-          <span className="font-medium">Restart</span>.
-        </li>
-        <li>ارجع للصفحة دي: لو رقم محتاج يتربط، الكود بتاعه هيظهر هنا.</li>
-      </ol>
-      <p className="mt-3 text-xs text-muted-foreground">
-        لو السيرفر اتمسح، اعمل سيرفر جديد وارفع ملفات البوت تاني مع ملف <bdi dir="ltr">.env</bdi>.
-      </p>
+      <Illustration name="bot-offline" className="mx-auto mt-4 w-44 shrink-0 sm:mt-0 sm:w-56" />
     </div>
   );
 }

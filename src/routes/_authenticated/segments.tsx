@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Ban, MessageCircleOff, MessageCircleQuestion, MessagesSquare, Send } from "lucide-react";
 import type { ComponentType } from "react";
 import { AppShell } from "@/components/AppShell";
-import { ManagerNumberIcon } from "@/components/Brand";
+import { Illustration, ManagerNumberIcon } from "@/components/Brand";
 import { ClinicConversation } from "@/components/ClinicConversation";
 import { InboxLayout, InboxRow, NoConversation, SearchBox } from "@/components/Inbox";
 import { MessageText } from "@/components/MessageText";
@@ -237,9 +237,12 @@ function SegmentsPage() {
                   تعذّر تحميل العيادات. جرّب تاني بعد شوية.
                 </p>
               ) : rows.length === 0 ? (
-                <p className="p-6 text-center text-sm text-muted-foreground">
-                  {query ? "مفيش نتايج للبحث ده." : EMPTY[view]}
-                </p>
+                <div className="flex flex-col items-center gap-2 p-6 text-center">
+                  <Illustration name={query ? "empty-search" : "empty-list"} className="w-40" />
+                  <p className="text-sm text-muted-foreground">
+                    {query ? "مفيش نتايج للبحث ده." : EMPTY[view]}
+                  </p>
+                </div>
               ) : (
                 rows.map((l) => (
                   <InboxRow

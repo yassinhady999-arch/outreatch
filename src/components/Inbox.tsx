@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from "react";
-import { Copy, MessageCircle, MessagesSquare, Pencil, Phone, Search } from "lucide-react";
+import { Copy, MessageCircle, Pencil, Phone, Search } from "lucide-react";
 import { toast } from "sonner";
+import { Illustration } from "@/components/Brand";
 import { AppLink } from "@/components/WhatsAppButtons";
 import { copyText } from "@/lib/clipboard";
 import { whatsappNumber } from "@/lib/leads";
@@ -270,10 +271,8 @@ export function ChatTabs<T extends string>({
 export function NoConversation({ text }: { text: string }) {
   return (
     <div className="chat-wall grid flex-1 place-items-center p-8 text-center">
-      <div className="flex max-w-xs flex-col items-center gap-3 rounded-2xl bg-bubble-in/90 px-6 py-5 shadow-sm">
-        <span className="grid size-12 place-items-center rounded-full bg-primary/10 text-primary">
-          <MessagesSquare className="size-6" aria-hidden />
-        </span>
+      <div className="flex max-w-xs flex-col items-center gap-2 rounded-2xl bg-bubble-in/80 px-6 pt-2 pb-5 shadow-sm">
+        <Illustration name="empty-conversation" className="w-48" />
         <p className="text-sm leading-relaxed text-muted-foreground">{text}</p>
       </div>
     </div>

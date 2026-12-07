@@ -6,6 +6,7 @@ import { ChevronDown, FileUp, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { CategoriesPanel, type CategoryFilter } from "@/components/CategoriesPanel";
 import { GreetedChip } from "@/components/GreetedChip";
+import { Illustration } from "@/components/Brand";
 import { SearchBox } from "@/components/Inbox";
 import { WhatsAppButtons } from "@/components/WhatsAppButtons";
 import { parseLeadsFile } from "@/lib/import-leads";
@@ -390,6 +391,10 @@ function ClientsPage() {
                     colSpan={5}
                     className="py-8 text-center text-sm text-muted-foreground max-md:block"
                   >
+                    <Illustration
+                      name={q ? "empty-search" : "empty-list"}
+                      className="mx-auto mb-2 w-40"
+                    />
                     {q ? "مفيش نتايج للبحث ده." : "لا أرقام في هذه القائمة."}
                   </td>
                 </tr>

@@ -104,7 +104,6 @@
 
   /* Conversations, like WhatsApp: a tinted wall, theirs white, yours green, the bot's teal */
   --chat-wall: oklch(0.94 0.012 180);
-  --chat-dot: oklch(0.505 0.088 176 / 0.09);
   --bubble-in: oklch(1 0 0);
   --bubble-out: oklch(0.93 0.055 158);
   --bubble-bot: oklch(0.96 0.022 196);
@@ -148,11 +147,11 @@
   font-feature-settings: "tnum";
 }
 
-/* The wall behind a conversation: a soft tint with a fine dot pattern */
+/* The wall behind a conversation: a soft tint and faint line drawings (bubbles, ticks, clocks) */
 @utility chat-wall {
   background-color: var(--chat-wall);
-  background-image: radial-gradient(var(--chat-dot) 1.2px, transparent 1.3px);
-  background-size: 18px 18px;
+  background-image: url("/illustrations/chat-wallpaper.svg");
+  background-size: 200px 200px;
 }
 
 @utility bubble {

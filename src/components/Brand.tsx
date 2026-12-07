@@ -79,3 +79,27 @@ export function ManagerNumberIcon(props: SVGProps<SVGSVGElement>) {
     </svg>
   );
 }
+
+type IllustrationName =
+  "empty-conversation" | "empty-search" | "empty-list" | "bot-offline" | "auth-hero";
+
+/** A drawing from public/illustrations/ (decorative: the text next to it says the same). */
+export function Illustration({
+  name,
+  className = "w-40",
+}: {
+  name: IllustrationName;
+  className?: string;
+}) {
+  const [width, height] = name === "auth-hero" ? [480, 360] : [240, 180];
+  return (
+    <img
+      src={`/illustrations/${name}.svg`}
+      alt=""
+      width={width}
+      height={height}
+      draggable={false}
+      className={`h-auto select-none ${className}`}
+    />
+  );
+}

@@ -50,7 +50,7 @@ export function AppShell({ children, badge }: { children: ReactNode; badge?: str
   };
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-background text-foreground">
+    <div className="relative isolate min-h-screen overflow-hidden bg-background text-foreground">
       <div className="pointer-events-none absolute inset-0 -z-10">
         <div className="absolute top-[-18%] right-[-8%] size-[560px] rounded-full bg-glow-a blur-[110px]" />
         <div className="absolute top-[42%] left-[-12%] size-[520px] rounded-full bg-glow-b blur-[120px]" />

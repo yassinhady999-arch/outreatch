@@ -96,7 +96,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         content: "أداة لتوزيع أرقام العملاء على أرقام الإرسال بحدود يومية ومتابعة حالة كل عميل.",
       },
       { property: "og:type", content: "website" },
+      // Link previews (WhatsApp, X…) need a PNG at an absolute address: public/og-image.png
+      { property: "og:image", content: "https://mersal-887.pages.dev/og-image.png" },
+      { property: "og:image:width", content: "1200" },
+      { property: "og:image:height", content: "630" },
+      { property: "og:image:alt", content: "مِرسال — توزيع العملاء على أرقام الإرسال" },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:image", content: "https://mersal-887.pages.dev/og-image.png" },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
