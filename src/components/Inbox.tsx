@@ -6,7 +6,7 @@ import { copyText } from "@/lib/clipboard";
 import { whatsappNumber } from "@/lib/leads";
 
 /**
- * The conversation pages («الردود», «أرقام الإدارة») laid out like WhatsApp Web: the list and the
+ * «تصنيف العملاء» laid out like WhatsApp Web: the list and the
  * open conversation side by side on a computer; on a phone the list, then the conversation alone
  * with a back button.
  */
@@ -54,49 +54,6 @@ export function InboxLayout({
         ) : null}
         {conversation}
       </section>
-    </div>
-  );
-}
-
-/** Filter tabs and search, at the top of the list. */
-export function ListHeader<T extends string>({
-  filters,
-  value,
-  counts,
-  onChange,
-  query,
-  onQuery,
-  placeholder,
-}: {
-  filters: { value: T; label: string }[];
-  value: T;
-  counts: Record<T, number>;
-  onChange: (v: T) => void;
-  query: string;
-  onQuery: (q: string) => void;
-  placeholder: string;
-}) {
-  return (
-    <div className="space-y-2 border-b border-border p-3">
-      <div className="flex flex-wrap gap-1" role="tablist">
-        {filters.map((f) => (
-          <button
-            key={f.value}
-            type="button"
-            role="tab"
-            aria-selected={value === f.value}
-            onClick={() => onChange(f.value)}
-            className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
-              value === f.value
-                ? "bg-primary text-primary-foreground"
-                : "bg-muted text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {f.label} <span className="num tabular-nums opacity-80">{counts[f.value] ?? 0}</span>
-          </button>
-        ))}
-      </div>
-      <SearchBox query={query} onQuery={onQuery} placeholder={placeholder} />
     </div>
   );
 }

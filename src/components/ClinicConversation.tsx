@@ -21,10 +21,10 @@ import {
 } from "@/lib/replies";
 
 /** Every list a clinic's status or management number shows up in. */
-const LEAD_LISTS = [["reply-leads"], ["leads"], ["manager-leads"], ["lead-classes"]];
+const LEAD_LISTS = [["leads"], ["lead-classes"]];
 
 /**
- * One clinic's conversation («الردود», «تصنيف العملاء»): its name and number, its status, its
+ * One clinic's conversation («تصنيف العملاء»): its name and number, its status, its
  * management number (add / change), and the chat with the clinic or with the management.
  */
 export function ClinicConversation({

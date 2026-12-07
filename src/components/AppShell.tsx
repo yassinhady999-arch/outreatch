@@ -1,15 +1,6 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import {
-  CalendarCheck,
-  ChartColumn,
-  Contact,
-  History,
-  Layers,
-  MessagesSquare,
-  Smartphone,
-  Users,
-} from "lucide-react";
+import { CalendarCheck, ChartColumn, History, Layers, Smartphone, Users } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { botHealth, fetchBotStatuses, HEALTH_BADGE } from "@/lib/bot-status";
@@ -42,8 +33,6 @@ function BotBadge() {
 
 const tabs = [
   { to: "/today", label: "لوحة اليوم", short: "اليوم", Icon: CalendarCheck },
-  { to: "/replies", label: "الردود", short: "الردود", Icon: MessagesSquare },
-  { to: "/managers", label: "أرقام الإدارة", short: "الإدارة", Icon: Contact },
   { to: "/segments", label: "تصنيف العملاء", short: "تصنيف", Icon: Layers },
   { to: "/clients", label: "العملاء", short: "العملاء", Icon: Users },
   { to: "/analytics", label: "التحليلات", short: "تحليلات", Icon: ChartColumn },
@@ -124,12 +113,12 @@ export function AppShell({ children, badge }: { children: ReactNode; badge?: str
 
       {/* Phone: app-style tab bar pinned to the bottom */}
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md sm:hidden">
-        <div className="grid grid-cols-8">
+        <div className="grid grid-cols-6">
           {tabs.map(({ to, short, Icon }) => (
             <Link
               key={to}
               to={to}
-              className="flex flex-col items-center gap-1 py-2.5 text-[10px] font-medium text-muted-foreground transition-colors data-[status=active]:text-primary"
+              className="flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium text-muted-foreground transition-colors data-[status=active]:text-primary"
             >
               <Icon className="size-5" aria-hidden />
               {short}

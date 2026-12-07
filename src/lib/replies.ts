@@ -3,9 +3,8 @@ import type { Database } from "@/integrations/supabase/types";
 import { normalizePhone, type Lead } from "@/lib/leads";
 
 /**
- * The «الردود» page: the clinics that answered, with their last message, the management number
- * the bot picked out of their reply, and the whole conversation the bot keeps (table messages,
- * drizzle/migrations/0011_conversations.sql).
+ * The conversations the bot keeps (table messages, drizzle/migrations/0011_conversations.sql) and the
+ * management numbers the clinics gave, for «تصنيف العملاء»: reading them, and how to show them.
  */
 
 export type Message = Database["public"]["Tables"]["messages"]["Row"];
@@ -48,33 +47,7 @@ const missingSql = (error: { code?: string; message?: string }) =>
   error.code === "PGRST205" ||
   /manager_phone|last_in_|last_msg_|messages/.test(error.message ?? "");
 
-/** When the clinic last moved: its last message, else when the number came, else its first reply. */
-export const lastActivity = (l: ReplyLead) =>
-  [l.last_in_at, l.manager_phone_at, l.replied_at].reduce<string>(
-    (max, d) => (d && d > max ? d : max),
-    "",
-  );
-
 const PAGE = 1000;
-
-/** Every clinic that answered, is in «متابعة», or sent a management number — the latest first. */
-export async function fetchReplyLeads(): Promise<ReplyLead[]> {
-  const all: ReplyLead[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await supabase
-      .from("leads")
-      .select(REPLY_FIELDS)
-      .or(
-        "status.eq.follow_up,manager_phone.not.is.null,replied_at.not.is.null,last_in_at.not.is.null",
-      )
-      .order("id")
-      .range(from, from + PAGE - 1);
-    if (error) throw missingSql(error) ? new MissingSqlError(error.message) : error;
-    all.push(...(data as ReplyLead[]));
-    if (data.length < PAGE) break;
-  }
-  return all.sort((a, b) => lastActivity(b).localeCompare(lastActivity(a)));
-}
 
 /** A clinic's whole conversation, oldest first (its own chat and its management number's). */
 export async function fetchThread(leadId: string): Promise<ThreadMessage[]> {
@@ -166,25 +139,6 @@ export const fullTime = (iso: string) => dateTime.format(new Date(iso));
 export const samePhone = (a: string | null | undefined, b: string | null | undefined) =>
   !!a && !!b && normalizePhone(a).replace(/^\+/, "") === normalizePhone(b).replace(/^\+/, "");
 
-/* ---------- «أرقام الإدارة»: the management numbers and their own chats ---------- */
-
-/** Every clinic that gave a management number (the bot picked it out, or you typed it). */
-export async function fetchManagerLeads(): Promise<ReplyLead[]> {
-  const all: ReplyLead[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await supabase
-      .from("leads")
-      .select(REPLY_FIELDS)
-      .not("manager_phone", "is", null)
-      .order("id")
-      .range(from, from + PAGE - 1);
-    if (error) throw missingSql(error) ? new MissingSqlError(error.message) : error;
-    all.push(...(data as ReplyLead[]));
-    if (data.length < PAGE) break;
-  }
-  return all;
-}
-
 /** The chat with one number, oldest first (whichever clinic it is saved on). */
 export async function fetchChat(phone: string): Promise<ThreadMessage[]> {
   const { data, error } = await supabase
@@ -215,71 +169,4 @@ export async function fetchChats(phones: string[]): Promise<ThreadMessage[]> {
     }
   }
   return all;
-}
-
-/**
- * Where things stand with a management number: never written to («لسه ماكلّمتهوش»), our message
- * is the last one («مستني رده»), or theirs is («ردّ عليك»).
- */
-export type ManagerContact = "none" | "waiting_them" | "waiting_you";
-
-export interface ManagerCard {
-  phone: string;
-  /** the clinic(s) that gave this number (a chain can give the same one) */
-  leads: ReplyLead[];
-  /** when the number came (the newest of its clinics) */
-  since: string;
-  contact: ManagerContact;
-  last: ThreadMessage | null;
-  /** the whole chat with this number, oldest first */
-  messages: ThreadMessage[];
-  sent: number;
-  received: number;
-}
-
-/** One card per management number, the ones that answered you first, then the newest numbers. */
-export function managerCards(leads: ReplyLead[], messages: ThreadMessage[]): ManagerCard[] {
-  const key = (p: string) => normalizePhone(p).replace(/^\+/, "");
-  const byPhone = new Map<string, ManagerCard>();
-  for (const l of leads) {
-    if (!l.manager_phone) continue;
-    const k = key(l.manager_phone);
-    const card = byPhone.get(k) ?? {
-      phone: l.manager_phone,
-      leads: [],
-      since: "",
-      contact: "none" as ManagerContact,
-      last: null,
-      messages: [],
-      sent: 0,
-      received: 0,
-    };
-    card.leads.push(l);
-    if ((l.manager_phone_at ?? "") > card.since) card.since = l.manager_phone_at ?? "";
-    byPhone.set(k, card);
-  }
-  for (const m of messages) {
-    const card = byPhone.get(key(m.chat_phone));
-    if (!card) continue;
-    card.messages.push(m);
-    if (m.author === "clinic") card.received++;
-    else card.sent++;
-    if (m.kind !== "reaction" && (!card.last || m.sent_at >= card.last.sent_at)) card.last = m;
-  }
-  const rank: Record<ManagerContact, number> = { waiting_you: 0, none: 1, waiting_them: 2 };
-  return [...byPhone.values()]
-    .map((c) => ({
-      ...c,
-      messages: c.messages.sort((a, b) => a.sent_at.localeCompare(b.sent_at)),
-      contact: !c.last
-        ? ("none" as const)
-        : c.last.author === "clinic"
-          ? ("waiting_you" as const)
-          : ("waiting_them" as const),
-    }))
-    .sort(
-      (a, b) =>
-        rank[a.contact] - rank[b.contact] ||
-        (b.last?.sent_at ?? b.since).localeCompare(a.last?.sent_at ?? a.since),
-    );
 }
