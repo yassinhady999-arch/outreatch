@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Fragment, useEffect, useRef } from "react";
 import { Bot, UserRound, Zap } from "lucide-react";
 import { MessageText } from "@/components/MessageText";
+import { chatWall, useChatTheme } from "@/lib/chat-theme";
 import { clockTime, fullTime, samePhone, type ReplyLead, type ThreadMessage } from "@/lib/replies";
 
 const dayLabel = new Intl.DateTimeFormat("ar-EG", {
@@ -38,6 +39,7 @@ export function ChatMessages({
   boxClassName?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  const [theme] = useChatTheme();
   const count = messages.length;
   useEffect(() => {
     if (box.current) box.current.scrollTop = box.current.scrollHeight;
@@ -45,7 +47,7 @@ export function ChatMessages({
 
   if (!count)
     return (
-      <div className={`chat-wall grid place-items-center p-6 ${boxClassName}`}>
+      <div className={`${chatWall(theme)} grid place-items-center p-6 ${boxClassName}`}>
         <p className="max-w-xs rounded-xl bg-bubble-in px-4 py-2.5 text-center text-sm leading-relaxed text-muted-foreground shadow-sm">
           {empty}
         </p>
@@ -64,7 +66,7 @@ export function ChatMessages({
     <div
       ref={box}
       data-testid="thread"
-      className={`chat-wall flex flex-col overflow-y-auto overscroll-contain px-4 pt-2 pb-4 sm:px-6 ${boxClassName}`}
+      className={`${chatWall(theme)} flex flex-col overflow-y-auto overscroll-contain px-4 pt-2 pb-4 sm:px-6 ${boxClassName}`}
     >
       {messages.map((m, i) => {
         const prev = messages[i - 1];
@@ -146,10 +148,11 @@ function Sender({ m, mixed, manager }: { m: ThreadMessage; mixed: boolean; manag
 
 /** Bubbles that stand in for a conversation while it loads. */
 function LoadingWall({ className }: { className: string }) {
+  const [theme] = useChatTheme();
   const widths = ["w-2/5", "w-3/5", "w-1/3", "w-1/2"];
   return (
     <div
-      className={`chat-wall flex flex-col gap-3 px-4 py-4 sm:px-6 ${className}`}
+      className={`${chatWall(theme)} flex flex-col gap-3 px-4 py-4 sm:px-6 ${className}`}
       aria-busy="true"
       aria-label="بنحمّل المحادثة"
     >
@@ -178,10 +181,11 @@ export function ChatThread({
   boxClassName?: string;
 }) {
   const thread = useQuery({ queryKey, queryFn: load, refetchInterval: 30_000 });
+  const [theme] = useChatTheme();
   if (thread.isLoading) return <LoadingWall className={boxClassName} />;
   if (thread.error)
     return (
-      <div className={`chat-wall grid place-items-center p-6 ${boxClassName}`}>
+      <div className={`${chatWall(theme)} grid place-items-center p-6 ${boxClassName}`}>
         <p className="rounded-xl bg-bubble-in px-4 py-2.5 text-sm text-accent shadow-sm">
           تعذّر تحميل المحادثة. هنحاول تاني لوحدنا.
         </p>

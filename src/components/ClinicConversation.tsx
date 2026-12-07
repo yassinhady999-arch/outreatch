@@ -4,7 +4,7 @@ import { ArrowRight, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { ManagerNumberIcon } from "@/components/Brand";
 import { ChatThread } from "@/components/ChatThread";
-import { Avatar, ChatTabs, NumberActions } from "@/components/Inbox";
+import { Avatar, ChatTabs, ChatThemeSwitch, NumberActions } from "@/components/Inbox";
 import {
   STATUS_LABEL,
   STATUS_ORDER,
@@ -139,25 +139,38 @@ export function ClinicConversation({
               <NumberActions phone={l.manager_phone} who="الإدارة" onEdit={editManager} />
             </div>
           ) : (
-            <button
-              type="button"
-              onClick={editManager}
-              title="العيادة لسه ما بعتتش رقم الإدارة: اكتبه هنا لو وصلك"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-foreground/25 px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:border-primary hover:text-primary"
-            >
-              <Plus className="size-3.5" aria-hidden /> إضافة رقم الإدارة
-            </button>
+            // no management chat, so no tabs row: the dark-mode switch sits here
+            <span className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={editManager}
+                title="العيادة لسه ما بعتتش رقم الإدارة: اكتبه هنا لو وصلك"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-foreground/25 px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:border-primary hover:text-primary"
+              >
+                <Plus className="size-3.5" aria-hidden /> إضافة رقم الإدارة
+              </button>
+              <ChatThemeSwitch />
+            </span>
           )}
         </div>
 
-        <ChatTabs
-          tabs={[
-            { value: "clinic" as const, label: "مع العيادة" },
-            ...(l.manager_phone ? [{ value: "manager" as const, label: "مع الإدارة" }] : []),
-          ]}
-          value={tab}
-          onChange={setTab}
-        />
+        {l.manager_phone ? (
+          <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1 sm:flex-none">
+              <ChatTabs
+                tabs={[
+                  { value: "clinic" as const, label: "مع العيادة" },
+                  { value: "manager" as const, label: "مع الإدارة" },
+                ]}
+                value={tab}
+                onChange={setTab}
+              />
+            </div>
+            <span className="ms-auto">
+              <ChatThemeSwitch />
+            </span>
+          </div>
+        ) : null}
       </header>
       <ChatThread
         key={tab}

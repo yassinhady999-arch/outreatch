@@ -108,6 +108,28 @@
   --bubble-out: oklch(0.93 0.055 158);
   --bubble-bot: oklch(0.96 0.022 196);
   --bubble-shadow: oklch(0.283 0.026 182 / 0.16);
+  --chat-wallpaper: url("/illustrations/chat-wallpaper.svg");
+}
+
+/*
+ * A conversation in the dark, like WhatsApp's dark mode (the switch is on the conversation, saved
+ * in the browser): its wall, bubbles and the text in them. Only the chat itself turns dark.
+ */
+.chat-dark {
+  color-scheme: dark;
+  --chat-wall: oklch(0.185 0.018 238);
+  --chat-wallpaper: url("/illustrations/chat-wallpaper-dark.svg");
+  --bubble-in: oklch(0.285 0.021 234);
+  --bubble-out: oklch(0.424 0.08 174);
+  --bubble-bot: oklch(0.34 0.045 205);
+  --bubble-shadow: oklch(0 0 0 / 0.4);
+  --foreground: oklch(0.944 0.005 229);
+  --muted-foreground: oklch(0.944 0.005 229 / 0.6);
+  --muted: oklch(1 0 0 / 0.08);
+  --primary: oklch(0.8 0.09 185);
+  --success-foreground: oklch(0.85 0.13 158);
+  --info-foreground: oklch(0.8 0.09 235);
+  --accent: oklch(0.78 0.13 50);
 }
 
 @layer base {
@@ -150,7 +172,7 @@
 /* The wall behind a conversation: a soft tint and line drawings (bubbles, ticks, clocks) at 30% */
 @utility chat-wall {
   background-color: var(--chat-wall);
-  background-image: url("/illustrations/chat-wallpaper.svg");
+  background-image: var(--chat-wallpaper);
   background-size: 200px 200px;
 }
 

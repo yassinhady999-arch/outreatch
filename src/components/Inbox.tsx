@@ -1,8 +1,9 @@
 import { useEffect, type ReactNode } from "react";
-import { Copy, MessageCircle, Pencil, Phone, Search } from "lucide-react";
+import { Copy, MessageCircle, Moon, Pencil, Phone, Search, Sun } from "lucide-react";
 import { toast } from "sonner";
 import { Illustration } from "@/components/Brand";
 import { AppLink } from "@/components/WhatsAppButtons";
+import { chatWall, useChatTheme } from "@/lib/chat-theme";
 import { copyText } from "@/lib/clipboard";
 import { whatsappNumber } from "@/lib/leads";
 
@@ -267,10 +268,32 @@ export function ChatTabs<T extends string>({
   );
 }
 
+/** Dark or light conversations, like WhatsApp's dark mode (kept in this browser). */
+export function ChatThemeSwitch() {
+  const [theme, setTheme] = useChatTheme();
+  const dark = theme === "dark";
+  const label = dark ? "رجّع المحادثة فاتحة" : "خلّي المحادثة داكنة";
+  return (
+    <button
+      type="button"
+      onClick={() => setTheme(dark ? "light" : "dark")}
+      aria-pressed={dark}
+      aria-label={label}
+      title={label}
+      data-testid="chat-theme"
+      className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-card px-3 text-xs font-medium text-muted-foreground ring-1 ring-border transition-colors hover:bg-muted hover:text-foreground sm:h-8"
+    >
+      {dark ? <Sun className="size-4" aria-hidden /> : <Moon className="size-4" aria-hidden />}
+      <span className="max-sm:sr-only">{dark ? "فاتح" : "داكن"}</span>
+    </button>
+  );
+}
+
 /** What the conversation side shows before one is picked (on a computer). */
 export function NoConversation({ text }: { text: string }) {
+  const [theme] = useChatTheme();
   return (
-    <div className="chat-wall grid flex-1 place-items-center p-8 text-center">
+    <div className={`${chatWall(theme)} grid flex-1 place-items-center p-8 text-center`}>
       <div className="flex max-w-xs flex-col items-center gap-2 rounded-2xl bg-bubble-in/80 px-6 pt-2 pb-5 shadow-sm">
         <Illustration name="empty-conversation" className="w-48" />
         <p className="text-sm leading-relaxed text-muted-foreground">{text}</p>
