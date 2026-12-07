@@ -316,6 +316,63 @@ export type Database = {
           },
         ]
       }
+      outbox: {
+        Row: {
+          body: string
+          chat_phone: string
+          created_at: string
+          error: string | null
+          id: string
+          lead_id: string
+          sender_id: string | null
+          sent_at: string | null
+          status: string
+          user_id: string
+          wa_id: string | null
+        }
+        Insert: {
+          body: string
+          chat_phone: string
+          created_at?: string
+          error?: string | null
+          id?: string
+          lead_id: string
+          sender_id?: string | null
+          sent_at?: string | null
+          status?: string
+          user_id?: string
+          wa_id?: string | null
+        }
+        Update: {
+          body?: string
+          chat_phone?: string
+          created_at?: string
+          error?: string | null
+          id?: string
+          lead_id?: string
+          sender_id?: string | null
+          sent_at?: string | null
+          status?: string
+          user_id?: string
+          wa_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "outbox_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "outbox_sender_id_fkey"
+            columns: ["sender_id"]
+            isOneToOne: false
+            referencedRelation: "senders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       senders: {
         Row: {
           active: boolean

@@ -8,10 +8,14 @@ import {
   isMobilePhone,
   managerPhoneIn,
   messageInfo,
+  OUTBOX_WAIT_MINUTES,
+  outboxPlan,
+  outboxExpiredReason,
   phoneFromDigits,
   phonesIn,
   phonesInVcard,
   scriptMessage,
+  TAKEN_OVER,
 } from "./core.mjs";
 import { FOLLOW_UP, SCRIPT } from "./script.mjs";
 
@@ -126,4 +130,53 @@ test("the site's «تصنيف العملاء» recognizes the bot's ask for the 
     assert.ok(sent.startsWith(start), `«${sent.slice(0, 30)}…» should start with «${start}»`);
   }
   for (const other of [GREETING, FOLLOW_UP]) assert.ok(!cleanText(other).startsWith(start));
+});
+
+/* ---------- messages written on the site (table outbox, «اكتب رسالة») ---------- */
+
+test("a message written on the site goes out from the number that talks to that chat", () => {
+  const now = Date.parse("2026-12-07T12:00:00Z");
+  const row = { created_at: new Date(now - 20_000).toISOString() };
+  const a = { senderId: "A" };
+  const b = { senderId: "B" };
+  const unknown = { senderId: null }; // a linked number that isn't in «أرقام الإرسال»
+  // the chat's own number sends it, whichever is connected first
+  assert.deepEqual(outboxPlan(row, { now, owner: "A", online: [b, a] }), { action: "send", by: a });
+  // its number isn't connected (yet): it waits, never another number
+  assert.deepEqual(outboxPlan(row, { now, owner: "A", online: [b] }), { action: "wait" });
+  assert.deepEqual(outboxPlan(row, { now, owner: "A", online: [] }), { action: "wait" });
+  // a chat no number talked to yet: the first connected one
+  assert.deepEqual(outboxPlan(row, { now, owner: null, online: [b, a] }), { action: "send", by: b });
+  assert.deepEqual(outboxPlan(row, { now, owner: null, online: [unknown] }), { action: "send", by: unknown });
+  assert.deepEqual(outboxPlan(row, { now, owner: null, online: [] }), { action: "wait" });
+});
+
+test("a message that waited too long is never sent late", () => {
+  const now = Date.parse("2026-12-07T12:00:00Z");
+  const old = { created_at: new Date(now - (OUTBOX_WAIT_MINUTES * 60 + 5) * 1000).toISOString() };
+  const a = { senderId: "A" };
+  assert.deepEqual(outboxPlan(old, { now, owner: "A", online: [a] }), { action: "expire" });
+  assert.deepEqual(outboxPlan(old, { now, owner: null, online: [] }), { action: "expire" });
+  // a broken date never sends
+  assert.deepEqual(outboxPlan({ created_at: "x" }, { now, owner: "A", online: [a] }), { action: "expire" });
+  assert.match(outboxExpiredReason("A", false), /مش متصل/);
+  assert.match(outboxExpiredReason("A", true), /البوت ماكانش شغال/);
+  assert.match(outboxExpiredReason(null, false), /البوت ماكانش شغال/);
+});
+
+test("the SQL of the site's messages has what the bot reads and writes", () => {
+  const sql = fs.readFileSync(new URL("../drizzle/migrations/0014_outbox.sql", import.meta.url), "utf8");
+  for (const column of ["lead_id", "chat_phone", "body", "status", "error", "sender_id", "wa_id", "created_at", "sent_at"]) {
+    assert.ok(sql.includes(`  ${column} `), `outbox.${column}`);
+  }
+  for (const status of ["pending", "sending", "sent", "failed"]) assert.ok(sql.includes(`'${status}'`));
+});
+
+test("the site agrees with the bot on a taken-over clinic and on how long a message waits", () => {
+  const leads = fs.readFileSync(new URL("../src/lib/leads.ts", import.meta.url), "utf8");
+  assert.equal(Number(leads.match(/export const TAKEN_OVER = (\d+);/)?.[1]), TAKEN_OVER);
+  // the site shows one as «not sent» only after the bot would have given up on it
+  const outbox = fs.readFileSync(new URL("../src/lib/outbox.ts", import.meta.url), "utf8");
+  const giveUp = Number(outbox.match(/const GIVE_UP_MS = (\d+) \* 60_000;/)?.[1]);
+  assert.ok(giveUp > OUTBOX_WAIT_MINUTES, `GIVE_UP_MS (${giveUp} min) > OUTBOX_WAIT_MINUTES`);
 });

@@ -36,6 +36,7 @@ export function InboxLayout({
   list: ReactNode;
   conversation: ReactNode;
 }) {
+  const [theme] = useChatTheme();
   // On a phone the page underneath stays put while a conversation covers it
   useEffect(() => {
     if (!open || window.matchMedia("(min-width: 1024px)").matches) return;
@@ -54,7 +55,7 @@ export function InboxLayout({
       <section
         aria-label="المحادثة"
         data-testid="conversation"
-        className={`${panel} ${desktopHeight} ${
+        className={`${panel} ${desktopHeight} ${theme === "dark" ? "chat-dark text-foreground" : ""} ${
           open
             ? "max-lg:fixed max-lg:inset-0 max-lg:z-50 max-lg:rounded-none max-lg:bg-background max-lg:pt-[env(safe-area-inset-top)] max-lg:pb-[env(safe-area-inset-bottom)]"
             : "max-lg:hidden"

@@ -1,5 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
-import { toISODate, type Category, type Lead } from "@/lib/leads";
+import { TAKEN_OVER, toISODate, type Category, type Lead } from "@/lib/leads";
 
 /** The slice of an assignment the analytics need. */
 export type AssignmentLite = {
@@ -30,8 +30,6 @@ export async function fetchAssignmentsLite() {
   }
 }
 
-/** `step` of a clinic you're handling yourself (bot/core.mjs TAKEN_OVER). */
-const TAKEN_OVER = 99;
 /** Statuses only reached after the clinic answered. */
 const ANSWERED = new Set(["replied", "follow_up", "interested", "not_interested", "closed"]);
 /** The clinic is talking with you: the bot handed it over, or you marked it. */

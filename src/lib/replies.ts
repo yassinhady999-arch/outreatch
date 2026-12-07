@@ -10,7 +10,7 @@ import { normalizePhone, type Lead } from "@/lib/leads";
 export type Message = Database["public"]["Tables"]["messages"]["Row"];
 export type ThreadMessage = Pick<
   Message,
-  "id" | "author" | "kind" | "body" | "auto" | "sent_at" | "chat_phone"
+  "id" | "author" | "kind" | "body" | "auto" | "sent_at" | "chat_phone" | "wa_id"
 >;
 
 /** The columns the conversation pages read. */
@@ -53,7 +53,7 @@ const PAGE = 1000;
 export async function fetchThread(leadId: string): Promise<ThreadMessage[]> {
   const { data, error } = await supabase
     .from("messages")
-    .select("id, author, kind, body, auto, sent_at, chat_phone")
+    .select("id, author, kind, body, auto, sent_at, chat_phone, wa_id")
     .eq("lead_id", leadId)
     .order("sent_at")
     .limit(1000);
@@ -135,7 +135,7 @@ export const samePhone = (a: string | null | undefined, b: string | null | undef
 export async function fetchChat(phone: string): Promise<ThreadMessage[]> {
   const { data, error } = await supabase
     .from("messages")
-    .select("id, author, kind, body, auto, sent_at, chat_phone")
+    .select("id, author, kind, body, auto, sent_at, chat_phone, wa_id")
     .eq("chat_phone", phone)
     .order("sent_at")
     .limit(1000);
@@ -151,7 +151,7 @@ export async function fetchChats(phones: string[]): Promise<ThreadMessage[]> {
     for (let from = 0; ; from += PAGE) {
       const { data, error } = await supabase
         .from("messages")
-        .select("id, author, kind, body, auto, sent_at, chat_phone")
+        .select("id, author, kind, body, auto, sent_at, chat_phone, wa_id")
         .in("chat_phone", batch)
         .order("sent_at")
         .range(from, from + PAGE - 1);

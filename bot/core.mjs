@@ -196,6 +196,30 @@ export function manualMessageAction(lead, text) {
   return "takeover";
 }
 
+/**
+ * Minutes a message written on the site (table outbox) may wait for the bot. One that waited
+ * longer is never sent: a message going out much later than you wrote it reads wrong.
+ */
+export const OUTBOX_WAIT_MINUTES = 3;
+
+/**
+ * Who sends a message written on the site: { action: "send", by } — the connected session (of
+ * `online`) of the sending number that talks to that chat (`owner`), or the first connected one
+ * when no number did yet; "wait" while that number isn't connected; "expire" once it waited too long.
+ */
+export function outboxPlan(row, { now, owner, online }) {
+  const waited = (now - new Date(row.created_at).getTime()) / 60_000;
+  if (!(waited <= OUTBOX_WAIT_MINUTES)) return { action: "expire" };
+  const by = owner ? online.find((s) => s.senderId === owner) : online[0];
+  return by ? { action: "send", by } : { action: "wait" };
+}
+
+/** Why a message written on the site wasn't sent in time, for the site. */
+export const outboxExpiredReason = (owner, ownerOnline) =>
+  owner && !ownerOnline
+    ? "رقم الإرسال اللي بيكلّم المحادثة دي مش متصل بالبوت"
+    : "البوت ماكانش شغال وقت ما كتبتها، فما اتبعتتش متأخر";
+
 /** The text of an incoming message: "" for a reply without text (voice note, sticker…), null for none. */
 export function messageText(content) {
   if (!content) return null;

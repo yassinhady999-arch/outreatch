@@ -1,17 +1,28 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState, type ReactNode } from "react";
 import { ArrowRight, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { ManagerNumberIcon } from "@/components/Brand";
 import { ChatThread } from "@/components/ChatThread";
+import { Composer } from "@/components/Composer";
 import { Avatar, ChatTabs, ChatThemeSwitch, NumberActions } from "@/components/Inbox";
 import {
   STATUS_LABEL,
   STATUS_ORDER,
   STATUS_TONE,
   setLeadStatus,
+  TAKEN_OVER,
   type LeadStatus,
 } from "@/lib/leads";
+import {
+  chatKey,
+  dropMessage,
+  fetchOutbox,
+  OutboxMissingError,
+  outboxState,
+  retryMessage,
+  type OutboxMessage,
+} from "@/lib/outbox";
 import {
   fetchChat,
   fetchThread,
@@ -75,6 +86,38 @@ export function ClinicConversation({
 
   const [tab, setTab] = useState<"clinic" | "manager">(l.manager_phone ? startTab : "clinic");
   const chatPhone = tab === "manager" && l.manager_phone ? l.manager_phone : l.phone;
+
+  // What you write here, until the bot sent it (every 2 seconds while one waits)
+  const outboxKey = ["outbox", l.id, chatKey(chatPhone)] as const;
+  const outbox = useQuery({
+    queryKey: outboxKey,
+    queryFn: () => fetchOutbox(l.id, chatPhone),
+    refetchInterval: (q) =>
+      q.state.data?.some((m) => outboxState(m) === "waiting") ? 2000 : false,
+    retry: false,
+  });
+  const reloadOutbox = () => qc.invalidateQueries({ queryKey: outboxKey });
+  // One went out: the clinic's last message (and maybe its state: yours now) changed in the lists
+  const sentCount = outbox.data?.filter((m) => m.status === "sent").length ?? 0;
+  useEffect(() => {
+    if (sentCount) LEAD_LISTS.forEach((queryKey) => void qc.invalidateQueries({ queryKey }));
+  }, [sentCount, qc]);
+  const retry = useMutation({
+    mutationFn: (m: OutboxMessage) => retryMessage(m.id),
+    onSuccess: (done) => {
+      if (!done) toast.info("الرسالة بتتبعت دلوقتي");
+      void reloadOutbox();
+    },
+    onError: () => toast.error("تعذّر — جرّب تاني"),
+  });
+  const drop = useMutation({
+    mutationFn: (m: OutboxMessage) => dropMessage(m.id),
+    onSuccess: (done) => {
+      if (!done) toast.info("الرسالة بتتبعت دلوقتي، مينفعش تتمسح");
+      void reloadOutbox();
+    },
+    onError: () => toast.error("تعذّر المسح — جرّب تاني"),
+  });
   return (
     <>
       <header className="space-y-3 border-b border-border bg-card/80 px-3 py-3 sm:px-4">
@@ -183,6 +226,21 @@ export function ClinicConversation({
         }
         lead={l}
         boxClassName="min-h-0 flex-1"
+        outgoing={{
+          messages: outbox.data ?? [],
+          onRetry: (m) => retry.mutate(m),
+          onDrop: (m) => drop.mutate(m),
+        }}
+        footer={
+          <Composer
+            key={chatPhone}
+            leadId={l.id}
+            phone={chatPhone}
+            outboxKey={outboxKey}
+            takesOver={tab === "clinic" && (l.step ?? 0) < TAKEN_OVER}
+            missingSql={outbox.error instanceof OutboxMissingError}
+          />
+        }
         empty={
           tab === "manager"
             ? "لسه مفيش رسايل مع رقم الإدارة ده."

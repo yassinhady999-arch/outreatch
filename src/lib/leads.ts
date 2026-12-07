@@ -29,6 +29,9 @@ export const STATUS_LABEL: Record<LeadStatus, string> = {
   closed: "مغلق",
 };
 
+/** `step` of a clinic you're handling yourself (bot/core.mjs TAKEN_OVER): the bot sends it nothing more. */
+export const TAKEN_OVER = 99;
+
 export const STATUS_TONE: Record<LeadStatus, string> = {
   new: "bg-neutral-chip text-neutral-chip-foreground",
   assigned: "bg-primary/10 text-primary",

@@ -109,27 +109,49 @@
   --bubble-bot: oklch(0.96 0.022 196);
   --bubble-shadow: oklch(0.283 0.026 182 / 0.16);
   --chat-wallpaper: url("/illustrations/chat-wallpaper.svg");
+  --chat-wallpaper-size: 200px;
 }
 
 /*
  * A conversation in the dark, like WhatsApp's dark mode (the switch is on the conversation, saved
- * in the browser): its wall, bubbles and the text in them. Only the chat itself turns dark.
+ * in the browser): a near-black wall full of faint doodles, theirs grey, yours deep green, the
+ * bot's deep teal, white text — and the conversation's header and «اكتب رسالة» with it.
  */
 .chat-dark {
   color-scheme: dark;
-  --chat-wall: oklch(0.185 0.018 238);
+  --chat-wall: oklch(0.204 0.002 197);
   --chat-wallpaper: url("/illustrations/chat-wallpaper-dark.svg");
-  --bubble-in: oklch(0.285 0.021 234);
-  --bubble-out: oklch(0.424 0.08 174);
-  --bubble-bot: oklch(0.34 0.045 205);
-  --bubble-shadow: oklch(0 0 0 / 0.4);
-  --foreground: oklch(0.944 0.005 229);
-  --muted-foreground: oklch(0.944 0.005 229 / 0.6);
+  --chat-wallpaper-size: 368px;
+  --bubble-in: oklch(0.267 0.003 197);
+  --bubble-out: oklch(0.377 0.07 163);
+  --bubble-bot: oklch(0.336 0.053 221);
+  --bubble-shadow: oklch(0 0 0 / 0.35);
+
+  --background: oklch(0.204 0.002 197);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.237 0.003 197);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.267 0.003 197);
+  --popover-foreground: oklch(0.985 0 0);
+  --secondary: oklch(1 0 0 / 0.08);
+  --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(1 0 0 / 0.08);
+  --muted-foreground: oklch(0.985 0 0 / 0.62);
   --primary: oklch(0.8 0.09 185);
-  --success-foreground: oklch(0.85 0.13 158);
-  --info-foreground: oklch(0.8 0.09 235);
+  --primary-foreground: oklch(0.204 0.002 197);
   --accent: oklch(0.78 0.13 50);
+  --destructive: oklch(0.72 0.17 22);
+  --border: oklch(1 0 0 / 0.1);
+  --input: oklch(1 0 0 / 0.08);
+  --ring: oklch(0.8 0.09 185 / 0.5);
+  --info: oklch(0.7 0.1 235 / 0.16);
+  --info-foreground: oklch(0.8 0.09 235);
+  --success: oklch(0.7 0.14 160 / 0.16);
+  --success-foreground: oklch(0.85 0.13 158);
+  --warning: oklch(0.8 0.14 75 / 0.16);
+  --warning-foreground: oklch(0.86 0.12 80);
+  --neutral-chip: oklch(1 0 0 / 0.08);
+  --neutral-chip-foreground: oklch(0.985 0 0 / 0.65);
 }
 
 @layer base {
@@ -169,11 +191,14 @@
   font-feature-settings: "tnum";
 }
 
-/* The wall behind a conversation: a soft tint and line drawings (bubbles, ticks, clocks) at 30% */
+/*
+ * The wall behind a conversation: a soft tint and line drawings (bubbles, ticks, clocks) at 30%;
+ * in the dark, a dense sheet of faint doodles like WhatsApp's
+ */
 @utility chat-wall {
   background-color: var(--chat-wall);
   background-image: var(--chat-wallpaper);
-  background-size: 200px 200px;
+  background-size: var(--chat-wallpaper-size);
 }
 
 @utility bubble {

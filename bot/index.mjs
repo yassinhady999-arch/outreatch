@@ -37,6 +37,8 @@ import {
   manualMessageAction,
   messageInfo,
   messageText,
+  outboxExpiredReason,
+  outboxPlan,
   parseHours,
   parseSchedule,
   phoneCandidates,
@@ -706,14 +708,57 @@ function createSession(session) {
       await saveMessage(owner, pnJid, { wa_id: m.key.id, author: "me", kind: info.kind, body: info.body, sent_at: sentAtOf(m) });
       askOlderMessages(owner, m);
     }
+    await afterManual(lead, text, new Date(Number(m.messageTimestamp) * 1000 || Date.now()).toISOString());
+  }
+
+  /** After you wrote to a clinic yourself: the bot carries on after a salam, otherwise leaves it to you. */
+  async function afterManual(lead, text, at) {
     const action = manualMessageAction(lead, text);
     if (action === "ignore") return;
-    const at = new Date(Number(m.messageTimestamp) * 1000 || Date.now()).toISOString();
     const patch = { last_out_at: at, ...(lead.greeted_at ? {} : { greeted_at: at }) };
     if (action === "takeover") Object.assign(patch, { step: TAKEN_OVER, reply_pending_at: null });
     const { error } = await db.from("leads").update(patch).eq("id", lead.id);
     if (error) throw error;
     if (action === "takeover") slog(`✋ إنت كلّمت ${who(lead)} بنفسك — البوت مش هيبعتلها حاجة تاني`);
+  }
+
+  /* ----- messages written on the site («اكتب رسالة» under a conversation, table outbox) ----- */
+
+  /** Sends one message written on the site from this number, kept in the record as yours. */
+  async function sendFromSite(row) {
+    if (!connected || !sock?.user?.id) return;
+    // Taken first: the same message is never sent twice
+    const { data: taken, error } = await db
+      .from("outbox")
+      .update({ status: "sending", sender_id: sender?.id ?? null })
+      .eq("id", row.id)
+      .eq("status", "pending")
+      .select("id");
+    if (error) throw error;
+    if (!taken?.length) return;
+    const fail = (why) =>
+      db.from("outbox").update({ status: "failed", error: String(why).slice(0, 300) }).eq("id", row.id);
+    const number = whatsappNumber(row.chat_phone);
+    const messageId = generateMessageIDV2(sock.user.id);
+    try {
+      const [check] = (await sock.onWhatsApp(number)) ?? [];
+      if (!check?.exists) return void (await fail("الرقم ده مالوش واتساب"));
+      botSent.add(messageId);
+      if (botSent.size > 2000) botSent.delete(botSent.values().next().value);
+      await sock.sendMessage(check.jid || `${number}@s.whatsapp.net`, { text: row.body }, { messageId });
+    } catch (e) {
+      slog("✗ رسالتك من الموقع ما اتبعتتش:", e?.message ?? e);
+      reportError(`رسالة من الموقع ما اتبعتتش: ${e?.message ?? e}`);
+      return void (await fail(`ما اتبعتتش: ${e?.message ?? e}`));
+    }
+    const at = new Date().toISOString();
+    await db.from("outbox").update({ status: "sent", wa_id: messageId, sent_at: at, error: null }).eq("id", row.id);
+    const pnJid = `${number}@s.whatsapp.net`;
+    await saveMessage({ id: row.lead_id }, pnJid, { wa_id: messageId, author: "me", kind: "text", body: row.body, sent_at: at });
+    // Your message to the clinic itself (not to its management) leaves the clinic to you
+    const lead = await leadForPhone(pnJid);
+    await afterManual(lead, row.body, at);
+    slog(`✉️ رسالتك من الموقع اتبعتت لـ ${lead ? who(lead) : row.chat_phone}`);
   }
 
   /**
@@ -931,6 +976,11 @@ function createSession(session) {
     get phone() {
       return connected && sock?.user?.id ? jidNormalizedUser(sock.user.id).split("@")[0] : null;
     },
+    /** its number in «أرقام الإرسال», while connected */
+    get senderId() {
+      return connected ? (sender?.id ?? null) : null;
+    },
+    sendFromSite,
     async start() {
       slog("بيبدأ الجلسة…");
       report();
@@ -1011,6 +1061,73 @@ async function ensureSessions() {
   }
 }
 
+/* ---------- messages written on the site («اكتب رسالة», table outbox) ---------- */
+
+/** The sending number that talks to this chat: the last one that did, else the clinic's own. */
+async function chatOwner(row) {
+  const { data: last } = await db
+    .from("messages")
+    .select("sender_id")
+    .eq("chat_phone", row.chat_phone)
+    .not("sender_id", "is", null)
+    .order("sent_at", { ascending: false })
+    .limit(1);
+  if (last?.[0]?.sender_id) return last[0].sender_id;
+  const { data: given } = await db
+    .from("assignments")
+    .select("sender_id")
+    .eq("lead_id", row.lead_id)
+    .order("assign_date", { ascending: false })
+    .limit(1);
+  return given?.[0]?.sender_id ?? null;
+}
+
+/** Hands each waiting message to the number that talks to its chat; gives up on old ones. */
+async function sendOutbox() {
+  const online = [...sessions.values()].filter((s) => s.connected);
+  if (!online.length) return;
+  const { data: rows, error } = await db
+    .from("outbox")
+    .select("id, lead_id, chat_phone, body, created_at")
+    .eq("status", "pending")
+    .order("created_at")
+    .limit(10);
+  if (error) throw error;
+  for (const row of rows) {
+    const owner = await chatOwner(row);
+    const plan = outboxPlan(row, { now: Date.now(), owner, online });
+    if (plan.action === "send") await plan.by.sendFromSite(row);
+    else if (plan.action === "expire") {
+      const ownerOnline = online.some((s) => s.senderId === owner);
+      await db
+        .from("outbox")
+        .update({ status: "failed", error: outboxExpiredReason(owner, ownerOnline) })
+        .eq("id", row.id)
+        .eq("status", "pending");
+    }
+  }
+}
+
+/** Every 4 seconds: what you write on the site goes out right away (one loop for all numbers). */
+async function outboxLoop() {
+  let warned = "";
+  for (;;) {
+    let wait = 4000;
+    try {
+      await sendOutbox();
+      warned = "";
+    } catch (e) {
+      const missing = e?.code === "PGRST205" || e?.code === "42P01";
+      const text = missing
+        ? "⚠️ الرسايل اللي بتتكتب في الموقع مش هتتبعت لحد ما تشغّل كود drizzle/migrations/0014_outbox.sql في Supabase (SQL Editor)"
+        : `خطأ وأنا ببعت رسالة من الموقع: ${e?.message ?? e}`;
+      if (text !== warned) log((warned = text));
+      wait = missing ? 5 * 60_000 : 30_000;
+    }
+    await sleep(wait);
+  }
+}
+
 /* ---------- web page (for hosts like Render that expect one) ---------- */
 
 /** /qr is for the site owner only: the browser asks for a password (the site's password). */
@@ -1083,3 +1200,4 @@ log(
 await ensureSessions();
 // A number added (or switched on) on the site gets its session within a minute
 if (!ONLY_SESSION) setInterval(() => void ensureSessions(), 60_000);
+void outboxLoop();
