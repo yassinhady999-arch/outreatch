@@ -6,6 +6,7 @@ import { AppLink } from "@/components/WhatsAppButtons";
 import { chatWall, useChatTheme } from "@/lib/chat-theme";
 import { copyText } from "@/lib/clipboard";
 import { whatsappNumber } from "@/lib/leads";
+import { fullTime, timeAgo } from "@/lib/replies";
 
 /**
  * «تصنيف العملاء» laid out like WhatsApp Web: the list and the open conversation side by side on
@@ -136,7 +137,8 @@ export function InboxRow({
   active: boolean;
   onSelect: () => void;
   title: string;
-  time?: string;
+  /** when the conversation last moved (shown as «منذ ساعتين», the exact time on hover) */
+  time?: string | null;
   snippet: ReactNode;
   badge?: ReactNode;
   sub?: ReactNode;
@@ -155,7 +157,15 @@ export function InboxRow({
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-2">
           <span className="truncate text-sm font-semibold">{title}</span>
-          {time ? <span className="shrink-0 text-xs text-muted-foreground">{time}</span> : null}
+          {time ? (
+            <time
+              dateTime={time}
+              title={fullTime(time)}
+              className="shrink-0 text-xs text-muted-foreground"
+            >
+              {timeAgo(time)}
+            </time>
+          ) : null}
         </span>
         <span className="mt-1 flex items-center justify-between gap-2">
           <span className="min-w-0 truncate text-[13px] text-muted-foreground">{snippet}</span>

@@ -73,16 +73,32 @@ export function classOf(l: ReplyLead, askedAt: string | null): LeadClass | null 
 export const youFollowedUp = (l: ClassifiedLead) =>
   !!l.askedAt && l.last_msg_author === "me" && after(l.last_msg_at, l.askedAt);
 
-/** When the row last moved: the ask for a silent clinic, else its last message or number. */
+const latest = (...dates: (string | null | undefined)[]) =>
+  dates.reduce<string | null>(
+    (max, d) => (d && (!max || Date.parse(d) > Date.parse(max)) ? d : max),
+    null,
+  );
+
+/**
+ * When the conversation last moved, like WhatsApp's chat list: its newest message — whoever wrote
+ * it (the clinic, the bot or you), in the clinic's chat or its management's; on «كلّمنا الإدارة» the
+ * management chat's. Every card lists its clinics by this, newest first, and the row shows it.
+ */
 export const classTime = (l: ClassifiedLead, v: View = l.cls) =>
   (v === "contacted"
-    ? (l.managerChat?.last?.sent_at ?? l.manager_phone_at)
-    : l.cls === "silent"
-      ? l.askedAt
-      : [l.last_in_at, l.manager_phone_at, l.replied_at, l.askedAt].reduce<string | null>(
-          (max, d) => (d && (!max || d > max) ? d : max),
-          null,
-        )) ?? "";
+    ? latest(l.managerChat?.last?.sent_at, l.manager_phone_at)
+    : latest(
+        l.last_msg_at,
+        l.managerChat?.last?.sent_at,
+        l.last_in_at,
+        l.manager_phone_at,
+        l.replied_at,
+        l.askedAt,
+      )) ?? "";
+
+/** Newest conversation first (on this card). */
+export const byNewest = (v: View) => (a: ClassifiedLead, b: ClassifiedLead) =>
+  (Date.parse(classTime(b, v)) || 0) - (Date.parse(classTime(a, v)) || 0);
 
 /** Every clinic the bot asked for the management's number, plus any that gave one, said no, or answered. */
 export async function fetchClassifiedLeads(): Promise<ClassifiedLead[]> {
@@ -146,5 +162,5 @@ export async function fetchClassifiedLeads(): Promise<ClassifiedLead[]> {
   }
   for (const l of out) if (l.manager_phone) l.managerChat = chats.get(key(l.manager_phone)) ?? null;
 
-  return out.sort((a, b) => classTime(b).localeCompare(classTime(a)));
+  return out;
 }

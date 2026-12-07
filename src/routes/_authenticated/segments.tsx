@@ -9,6 +9,7 @@ import { ClinicConversation } from "@/components/ClinicConversation";
 import { InboxLayout, InboxRow, NoConversation, SearchBox } from "@/components/Inbox";
 import { MessageText } from "@/components/MessageText";
 import {
+  byNewest,
   CARDS,
   classTime,
   fetchClassifiedLeads,
@@ -109,17 +110,19 @@ function SegmentsPage() {
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     const digits = q.replace(/\D/g, "");
-    return all.filter(
-      (l) =>
-        inView(l, view) &&
-        (!q ||
-          (l.name ?? "").toLowerCase().includes(q) ||
-          (l.city ?? "").toLowerCase().includes(q) ||
-          (l.last_in_text ?? "").toLowerCase().includes(q) ||
-          (digits.length >= 3 &&
-            (whatsappNumber(l.phone).includes(digits) ||
-              whatsappNumber(l.manager_phone ?? "").includes(digits)))),
-    );
+    return all
+      .filter(
+        (l) =>
+          inView(l, view) &&
+          (!q ||
+            (l.name ?? "").toLowerCase().includes(q) ||
+            (l.city ?? "").toLowerCase().includes(q) ||
+            (l.last_in_text ?? "").toLowerCase().includes(q) ||
+            (digits.length >= 3 &&
+              (whatsappNumber(l.phone).includes(digits) ||
+                whatsappNumber(l.manager_phone ?? "").includes(digits)))),
+      )
+      .sort(byNewest(view));
   }, [all, view, query]);
 
   // On a computer the group's first clinic opens by itself; on a phone the list comes first
@@ -250,7 +253,7 @@ function SegmentsPage() {
                     active={l.id === selected}
                     onSelect={() => setSelected(l.id)}
                     title={l.name || l.phone}
-                    time={timeAgo(classTime(l, view))}
+                    time={classTime(l, view) || null}
                     snippet={<Snippet lead={l} view={view} />}
                     badge={<RowBadge lead={l} view={view} />}
                     sub={l.city || null}
