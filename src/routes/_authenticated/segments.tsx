@@ -1,7 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { Ban, Contact, MessageCircleOff, MessageCircleQuestion, Send } from "lucide-react";
+import {
+  Ban,
+  Contact,
+  MessageCircleOff,
+  MessageCircleQuestion,
+  MessagesSquare,
+  Send,
+} from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ClinicConversation } from "@/components/ClinicConversation";
 import { InboxLayout, InboxRow, NoConversation, SearchBox } from "@/components/Inbox";
@@ -57,6 +64,7 @@ const LOOK: Record<View, { Icon: typeof Contact; chip: string; bar: string }> = 
     chip: "bg-warning text-warning-foreground",
     bar: "bg-warning-foreground",
   },
+  other: { Icon: MessagesSquare, chip: "bg-muted text-foreground", bar: "bg-foreground/40" },
 };
 
 const EMPTY: Record<View, string> = {
@@ -65,6 +73,7 @@ const EMPTY: Record<View, string> = {
   replied: "مفيش عيادات ردّت من غير رقم.",
   not_interested: "مفيش عيادات قالت إنها مش مهتمة.",
   silent: "كل العيادات ردّت على طلب رقم الإدارة.",
+  other: "مفيش ردود تانية.",
 };
 
 const pill = "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium";
@@ -87,7 +96,12 @@ function SegmentsPage() {
       ) as Record<View, number>,
     [all],
   );
-  const total = all.length;
+  // the shares are of the clinics the bot asked (and those that gave a number or said no)
+  const total = all.filter((l) => l.cls !== "other").length;
+  const otherWaiting = useMemo(
+    () => all.filter((l) => l.cls === "other" && l.last_msg_author === "clinic").length,
+    [all],
+  );
   const answered = useMemo(
     () => all.filter((l) => inView(l, "contacted") && (l.managerChat?.received ?? 0) > 0).length,
     [all],
@@ -139,13 +153,14 @@ function SegmentsPage() {
       <div
         role="tablist"
         aria-label="المجموعات"
-        className={`mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5 ${open ? "max-lg:hidden" : ""}`}
+        className={`mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6 ${open ? "max-lg:hidden" : ""}`}
       >
         {CARDS.map((c, i) => {
           const { Icon, chip, bar } = LOOK[c.value];
           const n = counts[c.value];
-          // «كلّمنا الإدارة» is a part of «بعتوا رقم الإدارة»: its share is of that group
-          const of = c.value === "contacted" ? counts.manager : total;
+          // «كلّمنا الإدارة» is a part of «بعتوا رقم الإدارة»: its share is of that group.
+          // «ردود تانية» were never asked, so they have no share.
+          const of = c.value === "contacted" ? counts.manager : c.value === "other" ? 0 : total;
           const share = of ? Math.round((n / of) * 100) : 0;
           const active = c.value === view;
           return (
@@ -158,7 +173,7 @@ function SegmentsPage() {
               onClick={() => pick(c.value)}
               className={`glass rise rounded-2xl p-4 text-right transition-shadow ${
                 active ? "ring-2 ring-primary" : "hover:ring-1 hover:ring-border"
-              } ${i === CARDS.length - 1 ? "max-lg:col-span-2" : ""}`}
+              } ${CARDS.length % 2 && i === CARDS.length - 1 ? "max-lg:col-span-2" : ""}`}
             >
               <div className="flex items-start justify-between gap-2">
                 <span className="text-sm font-semibold leading-snug">{c.label}</span>
@@ -182,11 +197,17 @@ function SegmentsPage() {
                   </span>
                 ) : null}
               </div>
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
+              <div
+                className={`mt-2 h-1.5 overflow-hidden rounded-full bg-muted ${of ? "" : "invisible"}`}
+              >
                 <div className={`h-full rounded-full ${bar}`} style={{ width: `${share}%` }} />
               </div>
               <p className="mt-2 text-xs leading-snug text-muted-foreground max-sm:hidden">
-                {c.value === "contacted" ? `منهم ${answered} ردّوا عليك` : c.hint}
+                {c.value === "contacted"
+                  ? `منهم ${answered} ردّوا عليك`
+                  : c.value === "other"
+                    ? `${c.hint} · ${otherWaiting} مستنيين ردك`
+                    : c.hint}
               </p>
             </button>
           );
@@ -277,6 +298,7 @@ function Snippet({ lead: l, view }: { lead: ClassifiedLead; view: View }) {
       </>
     );
   if (l.cls === "silent") return <>طلب رقم الإدارة اتبعت {timeAgo(l.askedAt)}</>;
+  if (l.cls === "other" && !l.last_in_at) return <>ردّت قبل ما البوت يسجّل المحادثات</>;
   return <>{messageLabel(l.last_in_kind, l.last_in_text) || "—"}</>;
 }
 
@@ -293,7 +315,7 @@ function RowBadge({ lead: l, view }: { lead: ClassifiedLead; view: View }) {
     );
   if (l.cls === "manager" && !l.managerChat?.sent)
     return <span className={`${pill} bg-muted text-muted-foreground`}>لسه ماكلّمتهاش</span>;
-  if (l.cls === "replied" && l.last_msg_author === "clinic")
+  if ((l.cls === "replied" || l.cls === "other") && l.last_msg_author === "clinic")
     return <span className={`${pill} bg-warning text-warning-foreground`}>مستنية ردك</span>;
   if (l.cls === "silent" && youFollowedUp(l))
     return <span className={`${pill} bg-muted text-muted-foreground`}>كلّمتها بإيدك</span>;

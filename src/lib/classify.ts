@@ -6,7 +6,9 @@ import { fetchChats, REPLY_FIELDS, type ReplyLead, type ThreadMessage } from "@/
  * «تصنيف العملاء»: where each clinic stands after the bot asked it for the management's number
  * (bot/script.mjs, message 1): it gave the number, answered without one («اعرضها هنا»…), said no,
  * or never answered. An auto-reply is no answer (the messages trigger leaves it out of last_in_at).
- * A fifth card, «كلّمنا الإدارة», shows the management numbers you wrote to, out of the first group.
+ * A fifth card, «كلّمنا الإدارة», shows the management numbers you wrote to, out of the first group,
+ * and «ردود تانية» the clinics that answered something but were never asked (old chats from the
+ * phone, the bot's first version, or clinics you took over yourself before the ask).
  */
 
 /**
@@ -15,13 +17,14 @@ import { fetchChats, REPLY_FIELDS, type ReplyLead, type ThreadMessage } from "@/
  */
 export const ASK_START = "الله يحييك";
 
-export type LeadClass = "manager" | "replied" | "not_interested" | "silent";
+export type LeadClass = "manager" | "replied" | "not_interested" | "silent" | "other";
 
 export const CLASSES: { value: LeadClass; label: string; hint: string }[] = [
   { value: "manager", label: "بعتوا رقم الإدارة", hint: "الرقم اتسجّل وتقدر تكلّم الإدارة" },
   { value: "replied", label: "ردّوا من غير رقم", hint: "زي «اعرضها هنا» أو «تفضل»" },
   { value: "not_interested", label: "غير مهتمين", hint: "رفضوا العرض" },
   { value: "silent", label: "ماردّوش خالص", hint: "ولا كلمة بعد طلب رقم الإدارة" },
+  { value: "other", label: "ردود تانية", hint: "البوت ماطلبش منهم رقم الإدارة" },
 ];
 
 /** A card: one of the four groups, or «كلّمنا الإدارة» (the part of «بعتوا رقم الإدارة» you wrote to). */
@@ -55,11 +58,14 @@ const PAGE = 1000;
 
 const after = (a: string | null | undefined, b: string) => !!a && Date.parse(a) > Date.parse(b);
 
-/** The class of one clinic, or null when the bot never asked it and it's neither of the first. */
+/** The clinic answered something at some point (or you marked it «متابعة»). */
+const answered = (l: ReplyLead) => !!l.last_in_at || !!l.replied_at || l.status === "follow_up";
+
+/** The class of one clinic, or null when it never answered anything and isn't in the first ones. */
 export function classOf(l: ReplyLead, askedAt: string | null): LeadClass | null {
   if (l.manager_phone) return "manager";
   if (l.status === "not_interested") return "not_interested";
-  if (!askedAt) return null;
+  if (!askedAt) return answered(l) ? "other" : null;
   return after(l.last_in_at, askedAt) ? "replied" : "silent";
 }
 
@@ -78,7 +84,7 @@ export const classTime = (l: ClassifiedLead, v: View = l.cls) =>
           null,
         )) ?? "";
 
-/** Every clinic the bot asked for the management's number, plus any that gave one or said no. */
+/** Every clinic the bot asked for the management's number, plus any that gave one, said no, or answered. */
 export async function fetchClassifiedLeads(): Promise<ClassifiedLead[]> {
   // when the bot asked each clinic (the first time)
   const asks = new Map<string, string>();
@@ -100,7 +106,9 @@ export async function fetchClassifiedLeads(): Promise<ClassifiedLead[]> {
     const { data, error } = await supabase
       .from("leads")
       .select(REPLY_FIELDS)
-      .or("manager_phone.not.is.null,status.eq.not_interested")
+      .or(
+        "manager_phone.not.is.null,status.in.(not_interested,follow_up),replied_at.not.is.null,last_in_at.not.is.null",
+      )
       .order("id")
       .range(from, from + PAGE - 1);
     if (error) throw error;
