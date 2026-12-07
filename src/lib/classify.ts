@@ -1,10 +1,12 @@
 import { supabase } from "@/integrations/supabase/client";
-import { REPLY_FIELDS, type ReplyLead } from "@/lib/replies";
+import { normalizePhone } from "@/lib/leads";
+import { fetchChats, REPLY_FIELDS, type ReplyLead, type ThreadMessage } from "@/lib/replies";
 
 /**
  * «تصنيف العملاء»: where each clinic stands after the bot asked it for the management's number
  * (bot/script.mjs, message 1): it gave the number, answered without one («اعرضها هنا»…), said no,
  * or never answered. An auto-reply is no answer (the messages trigger leaves it out of last_in_at).
+ * A fifth card, «كلّمنا الإدارة», shows the management numbers you wrote to, out of the first group.
  */
 
 /**
@@ -22,11 +24,32 @@ export const CLASSES: { value: LeadClass; label: string; hint: string }[] = [
   { value: "silent", label: "ماردّوش خالص", hint: "ولا كلمة بعد طلب رقم الإدارة" },
 ];
 
+/** A card: one of the four groups, or «كلّمنا الإدارة» (the part of «بعتوا رقم الإدارة» you wrote to). */
+export type View = LeadClass | "contacted";
+
+export const CARDS: { value: View; label: string; hint: string }[] = [
+  CLASSES[0]!,
+  { value: "contacted", label: "كلّمنا الإدارة", hint: "أرقام الإدارة اللي بعتنالها رسايل" },
+  ...CLASSES.slice(1),
+];
+
+/** The chat with the management number a clinic gave. */
+export type ManagerChat = { sent: number; received: number; last: ThreadMessage | null };
+
 export type ClassifiedLead = ReplyLead & {
   cls: LeadClass;
   /** when the bot asked for the management's number (null: it never did, e.g. a number typed by hand) */
   askedAt: string | null;
+  /** its management number's chat (null: no number, or nothing written with it yet) */
+  managerChat: ManagerChat | null;
 };
+
+/** The clinic shows on this card. */
+export const inView = (l: ClassifiedLead, v: View) =>
+  v === "contacted" ? l.cls === "manager" && (l.managerChat?.sent ?? 0) > 0 : l.cls === v;
+
+/** The management answered your last message (it wrote last). */
+export const managerAnswered = (l: ClassifiedLead) => l.managerChat?.last?.author === "clinic";
 
 const PAGE = 1000;
 
@@ -45,13 +68,15 @@ export const youFollowedUp = (l: ClassifiedLead) =>
   !!l.askedAt && l.last_msg_author === "me" && after(l.last_msg_at, l.askedAt);
 
 /** When the row last moved: the ask for a silent clinic, else its last message or number. */
-export const classTime = (l: ClassifiedLead) =>
-  (l.cls === "silent"
-    ? l.askedAt
-    : [l.last_in_at, l.manager_phone_at, l.replied_at, l.askedAt].reduce<string | null>(
-        (max, d) => (d && (!max || d > max) ? d : max),
-        null,
-      )) ?? "";
+export const classTime = (l: ClassifiedLead, v: View = l.cls) =>
+  (v === "contacted"
+    ? (l.managerChat?.last?.sent_at ?? l.manager_phone_at)
+    : l.cls === "silent"
+      ? l.askedAt
+      : [l.last_in_at, l.manager_phone_at, l.replied_at, l.askedAt].reduce<string | null>(
+          (max, d) => (d && (!max || d > max) ? d : max),
+          null,
+        )) ?? "";
 
 /** Every clinic the bot asked for the management's number, plus any that gave one or said no. */
 export async function fetchClassifiedLeads(): Promise<ClassifiedLead[]> {
@@ -96,7 +121,22 @@ export async function fetchClassifiedLeads(): Promise<ClassifiedLead[]> {
   for (const l of leads.values()) {
     const askedAt = asks.get(l.id) ?? null;
     const cls = classOf(l, askedAt);
-    if (cls) out.push({ ...l, cls, askedAt });
+    if (cls) out.push({ ...l, cls, askedAt, managerChat: null });
   }
+
+  // the chats with the management numbers (a chain may share one number)
+  const key = (p: string) => normalizePhone(p).replace(/^\+/, "");
+  const phones = [...new Set(out.flatMap((l) => (l.manager_phone ? [l.manager_phone] : [])))];
+  const chats = new Map<string, ManagerChat>();
+  for (const m of await fetchChats(phones)) {
+    const k = key(m.chat_phone);
+    const c = chats.get(k) ?? { sent: 0, received: 0, last: null };
+    if (m.author === "clinic") c.received++;
+    else c.sent++;
+    if (m.kind !== "reaction" && (!c.last || m.sent_at >= c.last.sent_at)) c.last = m;
+    chats.set(k, c);
+  }
+  for (const l of out) if (l.manager_phone) l.managerChat = chats.get(key(l.manager_phone)) ?? null;
+
   return out.sort((a, b) => classTime(b).localeCompare(classTime(a)));
 }

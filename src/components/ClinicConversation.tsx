@@ -27,7 +27,16 @@ const LEAD_LISTS = [["reply-leads"], ["leads"], ["manager-leads"], ["lead-classe
  * One clinic's conversation («الردود», «تصنيف العملاء»): its name and number, its status, its
  * management number (add / change), and the chat with the clinic or with the management.
  */
-export function ClinicConversation({ lead: l, badge }: { lead: ReplyLead; badge?: ReactNode }) {
+export function ClinicConversation({
+  lead: l,
+  badge,
+  startTab = "clinic",
+}: {
+  lead: ReplyLead;
+  badge?: ReactNode;
+  /** which chat shows first (the management's only when the clinic gave a number) */
+  startTab?: "clinic" | "manager";
+}) {
   const qc = useQueryClient();
   const refresh = () => LEAD_LISTS.forEach((queryKey) => qc.invalidateQueries({ queryKey }));
 
@@ -60,7 +69,7 @@ export function ClinicConversation({ lead: l, badge }: { lead: ReplyLead; badge?
     changeManager.mutate(phone || null);
   };
 
-  const [tab, setTab] = useState<"clinic" | "manager">("clinic");
+  const [tab, setTab] = useState<"clinic" | "manager">(l.manager_phone ? startTab : "clinic");
   const chatPhone = tab === "manager" && l.manager_phone ? l.manager_phone : l.phone;
   return (
     <>

@@ -1,17 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { Ban, Contact, MessageCircleQuestion, MessageCircleOff } from "lucide-react";
+import { Ban, Contact, MessageCircleOff, MessageCircleQuestion, Send } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ClinicConversation } from "@/components/ClinicConversation";
 import { InboxLayout, InboxRow, NoConversation, SearchBox } from "@/components/Inbox";
 import {
-  CLASSES,
+  CARDS,
   classTime,
   fetchClassifiedLeads,
+  inView,
+  managerAnswered,
   youFollowedUp,
   type ClassifiedLead,
-  type LeadClass,
+  type View,
 } from "@/lib/classify";
 import { whatsappNumber } from "@/lib/leads";
 import { messageLabel, timeAgo } from "@/lib/replies";
@@ -33,12 +35,13 @@ export const Route = createFileRoute("/_authenticated/segments")({
 });
 
 /** Colour and icon of each group (card, bar, badge). */
-const LOOK: Record<LeadClass, { Icon: typeof Contact; chip: string; bar: string }> = {
+const LOOK: Record<View, { Icon: typeof Contact; chip: string; bar: string }> = {
   manager: {
     Icon: Contact,
     chip: "bg-success text-success-foreground",
     bar: "bg-success-foreground",
   },
+  contacted: { Icon: Send, chip: "bg-primary/10 text-primary", bar: "bg-primary" },
   replied: {
     Icon: MessageCircleQuestion,
     chip: "bg-info text-info-foreground",
@@ -56,8 +59,9 @@ const LOOK: Record<LeadClass, { Icon: typeof Contact; chip: string; bar: string 
   },
 };
 
-const EMPTY: Record<LeadClass, string> = {
+const EMPTY: Record<View, string> = {
   manager: "لسه مفيش عيادة بعتت رقم الإدارة.",
+  contacted: "لسه ماكلّمتش أي رقم إدارة.",
   replied: "مفيش عيادات ردّت من غير رقم.",
   not_interested: "مفيش عيادات قالت إنها مش مهتمة.",
   silent: "كل العيادات ردّت على طلب رقم الإدارة.",
@@ -71,24 +75,30 @@ function SegmentsPage() {
     queryFn: fetchClassifiedLeads,
     refetchInterval: 60_000,
   });
-  const [cls, setCls] = useState<LeadClass>("manager");
+  const [view, setView] = useState<View>("manager");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
 
   const all = useMemo(() => leads.data ?? [], [leads.data]);
-  const counts = useMemo(() => {
-    const c: Record<LeadClass, number> = { manager: 0, replied: 0, not_interested: 0, silent: 0 };
-    all.forEach((l) => c[l.cls]++);
-    return c;
-  }, [all]);
+  const counts = useMemo(
+    () =>
+      Object.fromEntries(
+        CARDS.map((c) => [c.value, all.filter((l) => inView(l, c.value)).length]),
+      ) as Record<View, number>,
+    [all],
+  );
   const total = all.length;
+  const answered = useMemo(
+    () => all.filter((l) => inView(l, "contacted") && (l.managerChat?.received ?? 0) > 0).length,
+    [all],
+  );
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     const digits = q.replace(/\D/g, "");
     return all.filter(
       (l) =>
-        l.cls === cls &&
+        inView(l, view) &&
         (!q ||
           (l.name ?? "").toLowerCase().includes(q) ||
           (l.city ?? "").toLowerCase().includes(q) ||
@@ -97,7 +107,7 @@ function SegmentsPage() {
             (whatsappNumber(l.phone).includes(digits) ||
               whatsappNumber(l.manager_phone ?? "").includes(digits)))),
     );
-  }, [all, cls, query]);
+  }, [all, view, query]);
 
   // On a computer the group's first clinic opens by itself; on a phone the list comes first
   useEffect(() => {
@@ -107,13 +117,13 @@ function SegmentsPage() {
     }
   }, [rows, selected]);
 
-  const pick = (c: LeadClass) => {
-    setCls(c);
+  const pick = (v: View) => {
+    setView(v);
     setSelected(null);
   };
 
   const open = rows.find((l) => l.id === selected) ?? null;
-  const current = CLASSES.find((c) => c.value === cls)!;
+  const current = CARDS.find((c) => c.value === view)!;
 
   return (
     <AppShell>
@@ -129,13 +139,15 @@ function SegmentsPage() {
       <div
         role="tablist"
         aria-label="المجموعات"
-        className={`mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4 ${open ? "max-lg:hidden" : ""}`}
+        className={`mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5 ${open ? "max-lg:hidden" : ""}`}
       >
-        {CLASSES.map((c) => {
+        {CARDS.map((c, i) => {
           const { Icon, chip, bar } = LOOK[c.value];
           const n = counts[c.value];
-          const share = total ? Math.round((n / total) * 100) : 0;
-          const active = c.value === cls;
+          // «كلّمنا الإدارة» is a part of «بعتوا رقم الإدارة»: its share is of that group
+          const of = c.value === "contacted" ? counts.manager : total;
+          const share = of ? Math.round((n / of) * 100) : 0;
+          const active = c.value === view;
           return (
             <button
               key={c.value}
@@ -146,7 +158,7 @@ function SegmentsPage() {
               onClick={() => pick(c.value)}
               className={`glass rise rounded-2xl p-4 text-right transition-shadow ${
                 active ? "ring-2 ring-primary" : "hover:ring-1 hover:ring-border"
-              }`}
+              } ${i === CARDS.length - 1 ? "max-lg:col-span-2" : ""}`}
             >
               <div className="flex items-start justify-between gap-2">
                 <span className="text-sm font-semibold leading-snug">{c.label}</span>
@@ -158,15 +170,23 @@ function SegmentsPage() {
                 <span className="num text-3xl font-semibold tabular-nums">
                   {leads.isLoading ? "…" : n}
                 </span>
-                {total ? (
-                  <span className="num text-xs text-muted-foreground tabular-nums">{share}%</span>
+                {of ? (
+                  <span className="text-xs text-muted-foreground">
+                    <span className="num tabular-nums">{share}%</span>
+                    {c.value === "contacted" ? (
+                      <>
+                        {" "}
+                        من <span className="num tabular-nums">{counts.manager}</span>
+                      </>
+                    ) : null}
+                  </span>
                 ) : null}
               </div>
               <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
                 <div className={`h-full rounded-full ${bar}`} style={{ width: `${share}%` }} />
               </div>
               <p className="mt-2 text-xs leading-snug text-muted-foreground max-sm:hidden">
-                {c.hint}
+                {c.value === "contacted" ? `منهم ${answered} ردّوا عليك` : c.hint}
               </p>
             </button>
           );
@@ -200,7 +220,7 @@ function SegmentsPage() {
                 </p>
               ) : rows.length === 0 ? (
                 <p className="p-6 text-center text-sm text-muted-foreground">
-                  {query ? "مفيش نتايج للبحث ده." : EMPTY[cls]}
+                  {query ? "مفيش نتايج للبحث ده." : EMPTY[view]}
                 </p>
               ) : (
                 rows.map((l) => (
@@ -213,9 +233,9 @@ function SegmentsPage() {
                       if (!window.matchMedia("(min-width: 1024px)").matches) window.scrollTo(0, 0);
                     }}
                     title={l.name || l.phone}
-                    time={timeAgo(classTime(l))}
-                    snippet={<Snippet lead={l} />}
-                    badge={<RowBadge lead={l} />}
+                    time={timeAgo(classTime(l, view))}
+                    snippet={<Snippet lead={l} view={view} />}
+                    badge={<RowBadge lead={l} view={view} />}
                     sub={l.city || null}
                   />
                 ))
@@ -225,7 +245,12 @@ function SegmentsPage() {
         }
         conversation={
           open ? (
-            <ClinicConversation key={open.id} lead={open} badge={<RowBadge lead={open} />} />
+            <ClinicConversation
+              key={`${open.id}-${view}`}
+              lead={open}
+              badge={<RowBadge lead={open} view={view} />}
+              {...(view === "contacted" ? { startTab: "manager" as const } : {})}
+            />
           ) : (
             <NoConversation text="اختار عيادة من القايمة عشان تشوف المحادثة." />
           )
@@ -235,8 +260,13 @@ function SegmentsPage() {
   );
 }
 
-/** What the row says: the number, their last words, or how long the ask has waited. */
-function Snippet({ lead: l }: { lead: ClassifiedLead }) {
+/** What the row says: the number, the last message with the management, their last words, or how long the ask has waited. */
+function Snippet({ lead: l, view }: { lead: ClassifiedLead; view: View }) {
+  const last = l.managerChat?.last;
+  if (view === "contacted" && last)
+    return (
+      <>{`${last.author === "clinic" ? "الإدارة" : "إنت"}: ${messageLabel(last.kind, last.body)}`}</>
+    );
   if (l.cls === "manager")
     return (
       <>
@@ -250,8 +280,19 @@ function Snippet({ lead: l }: { lead: ClassifiedLead }) {
   return <>{messageLabel(l.last_in_kind, l.last_in_text) || "—"}</>;
 }
 
-/** «مستنية ردك» when the clinic wrote last; «كلّمتها بإيدك» when you followed up a silent one. */
-function RowBadge({ lead: l }: { lead: ClassifiedLead }) {
+/**
+ * «ردّ عليك» / «مستني رده» with the management; «لسه ماكلّمتهاش» for a number not written to yet;
+ * «مستنية ردك» when the clinic wrote last; «كلّمتها بإيدك» when you followed up a silent one.
+ */
+function RowBadge({ lead: l, view }: { lead: ClassifiedLead; view: View }) {
+  if (view === "contacted")
+    return managerAnswered(l) ? (
+      <span className={`${pill} bg-success text-success-foreground`}>ردّ عليك</span>
+    ) : (
+      <span className={`${pill} bg-muted text-muted-foreground`}>مستني رده</span>
+    );
+  if (l.cls === "manager" && !l.managerChat?.sent)
+    return <span className={`${pill} bg-muted text-muted-foreground`}>لسه ماكلّمتهاش</span>;
   if (l.cls === "replied" && l.last_msg_author === "clinic")
     return <span className={`${pill} bg-warning text-warning-foreground`}>مستنية ردك</span>;
   if (l.cls === "silent" && youFollowedUp(l))
